@@ -16,12 +16,7 @@ from chickenstats.exceptions import InvalidGameIDError, ReportUnavailableError, 
 from chickenstats.utilities.enums import Backend
 from chickenstats.utilities.types import FrameT
 from chickenstats.utilities.utilities import ChickenSession, _to_backend, _validate_backend
-from chickenstats.chicken_nhl._game_utils import (
-    is_cut_off,
-    overtime_seconds,
-    prefetch_concurrent,
-    _get_score_adjustments,
-)
+from chickenstats.chicken_nhl._game_utils import is_cut_off, overtime_seconds, prefetch_concurrent
 
 logger = logging.getLogger(__name__)
 
@@ -125,9 +120,6 @@ class _GameBase(Generic[FrameT]):
         _requests_session: ChickenSession
         _report_failures: dict[str, str]
         _api_error: RequestException | InvalidGameIDError | None
-
-        # Score-adjustment state (from _GameCore.__init__)
-        _score_adjustments: dict
 
         # Cached properties from the mixins
         api_rosters: list
@@ -237,8 +229,6 @@ class _GameCore(_GameBase[FrameT]):
         self.in_intermission: bool = False
         self.current_period: int = 0
         self.current_period_type: str = ""
-
-        self._score_adjustments = _get_score_adjustments()
 
         # Raw fetch caches — populated by prefetch() or lazily on first access
         self._raw_html_events: list | None = None

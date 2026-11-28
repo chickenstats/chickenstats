@@ -261,8 +261,7 @@ def test_the_weights_table_matches_chicken_nhl_everywhere():
                 "home_score_diff": row["score_bucket"],
                 "teammate_block": 0,
                 **dict.fromkeys(["goal", "shot", "miss", "block", "teammate_block", "fenwick", "corsi"], 1),
-            },
-            load_score_adjustments(),
+            }
         )
         for stat, weight in columns.items():
             assert row[weight] == pytest.approx(play[f"{stat}_adj"]), (row, stat)
