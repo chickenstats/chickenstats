@@ -174,13 +174,19 @@ class PlayerDownloadError(ChickenstatsError):
 
 
 class APIDownloadError(ChickenstatsError):
-    """Raised when a page of a chickenstats API download still fails after its retries."""
+    """Raised when a page of a chickenstats API download still fails after its retries.
 
-    def __init__(self, message: str, offset: int, status: int | None = None):
-        """Instantiates the error with the offset of the failed page and its HTTP status, if there was one."""
+    `offset` is the number of rows the read had fetched before the failed page. On a play-by-play download,
+    `cursor` is the cursor that page asked for, and passing it as `after` to `download_pbp` resumes from it.
+    It is None for the first page and for downloads that page by offset.
+    """
+
+    def __init__(self, message: str, offset: int, status: int | None = None, cursor: str | None = None):
+        """Instantiates the error with the offset and cursor of the failed page and its HTTP status, if any."""
         super().__init__(message)
         self.offset = offset
         self.status = status
+        self.cursor = cursor
 
 
 class AuthError(ChickenstatsError):

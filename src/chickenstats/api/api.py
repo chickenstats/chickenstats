@@ -541,24 +541,42 @@ class ChickenStats(Generic[FrameT]):
         self.user.logout(everywhere=everywhere)
 
     @_api_errors
-    def _fetch_paginated(self, api_method, limit, progress, progress_task, pbar_message, **kwargs) -> pl.DataFrame:
+    def _fetch_paginated(
+        self,
+        api_method,
+        limit,
+        progress,
+        progress_task,
+        pbar_message,
+        *,
+        cursor: bool = False,
+        after: str | None = None,
+        **kwargs,
+    ) -> pl.DataFrame:
         """Page through all results from an API endpoint.
 
         The default page size is the largest any tier allows, and a tier below that gets a 400 naming its own
         maximum. The client takes that size for the rest of the session. A limit the caller chose is left alone.
 
+        With cursor, each page after the first asks for the rows after the last one's next_cursor, starting
+        after the given cursor, and no page asks the server to count the total.
+
         A read with no season that the server refuses as unbounded is fetched one season at a time instead.
         """
+        paging: dict[str, Any] = {"cursor": cursor, "after": after}
         try:
-            return self._fetch_pages(api_method, limit, progress, progress_task, pbar_message, **kwargs)
+            return self._fetch_pages(api_method, limit, progress, progress_task, pbar_message, **paging, **kwargs)
         except UnprocessableEntityException as error:
             if kwargs.get("season") is not None or not _unbounded(error):
                 raise
 
+        # Rows are ordered by game ID, so a cursor skips every row before it across the seasons too
         frames, done = [], 0
         for season in self._seasons():
             kwargs["season"] = [season]
-            frame = self._fetch_pages(api_method, limit, progress, progress_task, pbar_message, done=done, **kwargs)
+            frame = self._fetch_pages(
+                api_method, limit, progress, progress_task, pbar_message, done=done, **paging, **kwargs
+            )
             frames.append(frame)
             done += frame.height
 
@@ -574,18 +592,33 @@ class ChickenStats(Generic[FrameT]):
         return self._season_ids
 
     def _fetch_pages(
-        self, api_method, limit, progress, progress_task, pbar_message, done: int = 0, **kwargs
+        self,
+        api_method,
+        limit,
+        progress,
+        progress_task,
+        pbar_message,
+        done: int = 0,
+        cursor: bool = False,
+        after: str | None = None,
+        **kwargs,
     ) -> pl.DataFrame:
-        """Page through one read, counting its rows on the progress bar after the done rows of earlier reads."""
+        """Page through one read, counting its rows on the progress bar after the done rows of earlier reads.
+
+        A cursor read has no total, so its bar counts rows without one.
+        """
         pages = []
         offset = 0
 
+        if cursor:
+            kwargs["with_total"] = False
+
         while True:
-            response, limit = self._fetch_tier_page(api_method, limit, offset, **kwargs)
+            response, limit = self._fetch_tier_page(api_method, limit, offset, after=after, **kwargs)
 
             pages.append(_page_frame(response.data))
 
-            if offset == 0:
+            if offset == 0 and not cursor:
                 progress.update(progress_task, total=done + response.total, description=pbar_message, refresh=True)
 
             progress.update(progress_task, advance=response.count, refresh=True)
@@ -595,17 +628,21 @@ class ChickenStats(Generic[FrameT]):
 
             offset += response.count
 
+            # Without a next_cursor the next page falls back to the offset
+            if cursor:
+                after = response.next_cursor
+
         # A column can be all null on one page, or integers on one and floats on the next
         return pl.concat(pages, how="diagonal_relaxed")
 
-    def _fetch_tier_page(self, api_method, limit, offset, **kwargs) -> tuple[Any, int]:
+    def _fetch_tier_page(self, api_method, limit, offset, after: str | None = None, **kwargs) -> tuple[Any, int]:
         """Fetch one page at the largest size the tier allows, and return it with that size."""
         if self._tier_limit is not None:
             limit = min(limit, self._tier_limit)
 
         while True:
             try:
-                return self._fetch_page(api_method, limit, offset, **kwargs), limit
+                return self._fetch_page(api_method, limit, offset, after=after, **kwargs), limit
             except BadRequestException as error:
                 cap = _tier_cap(error)
                 if self.limit is not None or cap is None or cap >= limit:
@@ -629,23 +666,29 @@ class ChickenStats(Generic[FrameT]):
             if len(page) < limit:
                 return ids
 
-    def _fetch_page(self, api_method, limit, offset, **kwargs):
-        """Fetch one page, retrying a rate limit, a gateway error or a dropped connection."""
+    def _fetch_page(self, api_method, limit, offset, after: str | None = None, **kwargs):
+        """Fetch one page, retrying a rate limit, a gateway error or a dropped connection.
+
+        A page with a cursor asks for the rows after it instead of sending the offset. The offset still counts
+        the rows already fetched, for the error.
+        """
         attempt = 0
+        position = {"offset": offset} if after is None else {"after": after}
 
         while True:
             try:
-                return self._call(api_method, limit=limit, offset=offset, **kwargs)
+                return self._call(api_method, limit=limit, **position, **kwargs)
             except (ApiException, urllib3.exceptions.HTTPError) as error:
                 status = getattr(error, "status", None)
                 if isinstance(error, ApiException) and status not in RETRY_STATUSES:
                     raise
                 if attempt == PAGE_RETRIES:
+                    where = f"offset {offset}" if after is None else f"offset {offset} (after cursor {after!r})"
                     raise APIDownloadError(
-                        f"The chickenstats API download stopped at offset {offset} after {PAGE_RETRIES} retries: "
-                        f"{error}",
+                        f"The chickenstats API download stopped at {where} after {PAGE_RETRIES} retries: {error}",
                         offset=offset,
                         status=status,
+                        cursor=after,
                     ) from error
 
                 time.sleep(_retry_wait(error, attempt))
@@ -723,9 +766,13 @@ class ChickenStats(Generic[FrameT]):
         event_team: list[str] | str | None = None,
         opp_team: list[str] | str | None = None,
         strengths: list[str] | str | None = None,
+        after: str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download play-by-play data from the chickenstats API.
+
+        Pages come in game ID and play ID order, each one read from the cursor the last one returned. The
+        progress bar counts rows without a total, since the server does not count them.
 
         Parameters:
             season (list[str | int] | None):
@@ -748,6 +795,9 @@ class ChickenStats(Generic[FrameT]):
                 Opponents to download. Defaults to all available.
             strengths (list[str] | None):
                 Strength states to download. Defaults to all available.
+            after (str | None):
+                Download only the rows after this cursor, such as the `cursor` of an APIDownloadError from
+                an earlier download with the same filters. Defaults to starting from the first row.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -795,11 +845,15 @@ class ChickenStats(Generic[FrameT]):
                 event_team=_to_str_list(event_team),
                 opp_team=_to_str_list(opp_team),
                 strength_state=_to_str_list(strengths),
+                cursor=True,
+                after=after,
             )
 
             df = self._finalize_dataframe(data)
 
-            progress.update(progress_task, description="Downloaded chicken_nhl play-by-play data", refresh=True)
+            progress.update(
+                progress_task, total=data.height, description="Downloaded chicken_nhl play-by-play data", refresh=True
+            )
 
         return df
 

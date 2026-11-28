@@ -23,7 +23,7 @@ from chickenstats_api.exceptions import (
     UnprocessableEntityException,
 )
 
-from chickenstats.api.api import ChickenStats, ChickenUser
+from chickenstats.api.api import ChickenStats, ChickenUser, _tier_cap
 from chickenstats.exceptions import APIDownloadError, UnsupportedBackendError
 
 
@@ -295,6 +295,36 @@ class TestPageErrors:
 
         assert api_method.call_count == 1
 
+    def test_the_route_cap_on_play_by_play_is_read_like_a_tier_cap(self):
+        detail = "limit=25000 exceeds the maximum of 10000 rows per request on this route, for every tier."
+        error = BadRequestException(status=400, reason="Bad Request", body=json.dumps({"detail": detail}))
+
+        assert _tier_cap(error) == 10_000
+
+    def test_a_cursor_read_steps_down_and_keeps_its_cursor(self, cs):
+        pages = [self._tier_error(1000), _make_page([{"a": 1}], -1, True), _make_page([{"a": 2}], -1, False)]
+        pages[1].next_cursor = "2023020001:1"
+        api_method = MagicMock(side_effect=pages)
+
+        result = cs._fetch_paginated(
+            api_method, limit=10_000, progress=MagicMock(), progress_task=MagicMock(), pbar_message="test", cursor=True
+        )
+
+        assert result.to_dicts() == [{"a": 1}, {"a": 2}]
+        calls = [(call.kwargs["limit"], call.kwargs.get("after")) for call in api_method.call_args_list]
+        assert calls == [(10_000, None), (1000, None), (1000, "2023020001:1")]
+        assert all(call.kwargs["with_total"] is False for call in api_method.call_args_list)
+
+    def test_a_cursor_read_sets_no_total_on_the_bar(self, cs):
+        progress = MagicMock()
+        api_method = MagicMock(return_value=_make_page([{"a": 1}], -1, False))
+
+        cs._fetch_paginated(
+            api_method, limit=100, progress=progress, progress_task="task", pbar_message="test", cursor=True
+        )
+
+        assert all("total" not in call.kwargs for call in progress.update.call_args_list)
+
     def test_any_other_400_is_raised(self, cs):
         error = BadRequestException(status=400, reason="Bad Request", body=json.dumps({"detail": "bad season"}))
 
@@ -325,6 +355,16 @@ class TestUnboundedReads:
         assert result.to_dicts() == [{"a": 1, "b": None}, {"a": 2, "b": 3}]
         calls = [(call.kwargs["season"], call.kwargs["player"]) for call in api_method.call_args_list]
         assert calls == [(None, "FILIP FORSBERG"), ([20232024], "FILIP FORSBERG"), ([20242025], "FILIP FORSBERG")]
+
+    def test_a_cursor_reaches_every_season_of_a_refused_read(self, cs):
+        cs._season_ids = [20232024, 20242025]
+        pages = [self._refused(), _make_page([], -1, False), _make_page([{"a": 2}], -1, False)]
+        api_method = MagicMock(side_effect=pages)
+
+        result = self._fetch(cs, api_method, season=None, cursor=True, after="2024020005:7")
+
+        assert result.to_dicts() == [{"a": 2}]
+        assert [call.kwargs["after"] for call in api_method.call_args_list] == ["2024020005:7"] * 3
 
     def test_the_seasons_come_from_the_game_ids_once(self, cs):
         with patch.object(cs, "_fetch_ids", return_value=[2023020001, 2023030411, 2024020005]) as fetch_ids:
