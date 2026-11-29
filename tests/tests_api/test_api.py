@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import polars as pl
 import pytest
 import urllib3
+from polars.testing import assert_frame_equal
 
 try:
     import pandas as pd
@@ -549,6 +550,15 @@ class TestChickenStatsLive:
         assert goals["game_id"].unique().to_list() == [LIVE_GAME_ID]
         assert goals["event"].unique().to_list() == ["GOAL"]
         assert goals["event_team"].value_counts().sort("event_team").rows() == [("NSH", 3), ("TBL", 5)]
+
+    def test_download_pbp_pages_by_cursor(self, live_api):
+        """Small pages chained by cursor return the same rows, in the same order, as one page."""
+        whole = live_api.download_pbp(game_id=[LIVE_GAME_ID], disable_progress_bar=True)
+        paged = ChickenStats(limit=100).download_pbp(game_id=[LIVE_GAME_ID], disable_progress_bar=True)
+
+        assert whole.height > 300
+        assert paged["id"].to_list() == whole["id"].to_list()
+        assert_frame_equal(paged, whole)
 
     def test_download_game_stats(self, live_api):
         stats = live_api.download_game_stats(game_id=[LIVE_GAME_ID], disable_progress_bar=True)
