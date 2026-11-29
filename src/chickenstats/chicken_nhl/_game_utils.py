@@ -73,8 +73,36 @@ _WEIGHT_SOURCES = {
     "corsi": "corsi",
 }
 
+SCORE_ADJUSTED_COLS = tuple(f"{column}_adj" for column in _WEIGHT_SOURCES)
+"""The score-adjusted count columns that ``score_adjust`` recomputes, goal_adj to corsi_adj."""
 
-def calculate_score_adjustment(play: dict, score_adjustments: dict) -> dict:
+
+@lru_cache(maxsize=1)
+def score_adjustment_weights() -> dict[tuple[str, bool, int], tuple[float, ...]]:
+    """The weights for each strength state, side and home score difference, in ``_WEIGHT_SOURCES`` order.
+
+    Keyed by the strength state as the shooting team sees it, whether that team is at home, and
+    the home score difference clipped to -3 to 3. A disadvantage state takes its mirror's weights
+    from the other team's side. A state with no key keeps the raw counts.
+    """
+    score_adjustments = load_score_adjustments()
+
+    states = {state: (state, False) for state in _ELIGIBLE_STRENGTH_STATES}
+    states.update({state: (mirror, True) for state, mirror in _DISADVANTAGE_STATES.items()})
+
+    weights = {}
+    for state, (table_state, flipped) in states.items():
+        for diff, fields in score_adjustments[table_state].items():
+            for is_home in (True, False):
+                side = "home" if is_home != flipped else "away"
+                weights[state, is_home, diff] = tuple(
+                    fields[f"{side}_{source}_weight"] for source in _WEIGHT_SOURCES.values()
+                )
+
+    return weights
+
+
+def calculate_score_adjustment(play: dict) -> dict:
     """Apply score-state adjustment weights to a shot/goal/block/miss play.
 
     Score adjustments correct for the well-known bias where teams trailing by
@@ -83,29 +111,17 @@ def calculate_score_adjustment(play: dict, score_adjustments: dict) -> dict:
     if play["event"] not in CORSI_EVENTS:
         return play
 
-    home_score_diff = max(-3, min(3, play["home_score_diff"]))
-
     # A blocked shot's event team is the blocking team, so it is weighted from the shooting team's side
     if play["event"] == "BLOCK" and play["teammate_block"] == 0:
         event_team, strength_state = play["opp_team"], play["opp_strength_state"]
     else:
         event_team, strength_state = play["event_team"], play["strength_state"]
 
-    is_home = event_team == play["home_team"]
+    key = (strength_state, event_team == play["home_team"], max(-3, min(3, play["home_score_diff"])))
+    weights = score_adjustment_weights().get(key, (1,) * len(_WEIGHT_SOURCES))
 
-    # A disadvantage state is looked up through its mirror, from the other team's side
-    if strength_state in _DISADVANTAGE_STATES:
-        is_home = not is_home
-        strength_state = _DISADVANTAGE_STATES[strength_state]
-
-    side = "home" if is_home else "away"
-    for column, source in _WEIGHT_SOURCES.items():
-        if strength_state in _ELIGIBLE_STRENGTH_STATES:
-            play[f"{column}_adj"] = (
-                score_adjustments[strength_state][home_score_diff][f"{side}_{source}_weight"] * play[column]
-            )
-        else:
-            play[f"{column}_adj"] = play[column]
+    for column, weight in zip(_WEIGHT_SOURCES, weights, strict=True):
+        play[f"{column}_adj"] = weight * play[column]
 
     return play
 
@@ -317,12 +333,6 @@ def node_text(node: etree._Element) -> str:
 def node_words(node: etree._Element) -> str:
     """Return an element's text pieces, each stripped, joined by single spaces."""
     return " ".join(text for piece in node.xpath(".//text()") if (text := piece.strip()))
-
-
-@lru_cache(maxsize=1)
-def _get_score_adjustments() -> dict:
-    """Cached wrapper around ``load_score_adjustments`` — loads the table once per process."""
-    return load_score_adjustments()
 
 
 _POSITION_ORDER: dict[str, int] = {"F": 0, "D": 1, "G": 2}

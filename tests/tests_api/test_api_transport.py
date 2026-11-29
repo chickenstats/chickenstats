@@ -13,7 +13,7 @@ from chickenstats_api.exceptions import NotFoundException, UnauthorizedException
 
 from chickenstats.api._auth import Credentials, save_credentials
 from chickenstats.api.api import ChickenStats
-from chickenstats.exceptions import AuthError, ChickenstatsError
+from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsError
 
 
 def _row(row_id: int) -> dict:
@@ -45,16 +45,22 @@ def _row(row_id: int) -> dict:
     }
 
 
-def _page(ids: list[int], total: int, offset: int, has_next: bool) -> tuple[int, dict]:
+def _page(ids: list[int], total: int, offset: int, has_next: bool, next_cursor: str | None = None) -> tuple[int, dict]:
     body = {
         "count": len(ids),
         "total": total,
-        "limit": 50_000,
+        "limit": 10_000,
         "offset": offset,
         "has_next": has_next,
         "data": [_row(row_id) for row_id in ids],
+        "next_cursor": next_cursor,
     }
     return 200, body
+
+
+def _cursor_page(ids: list[int], has_next: bool) -> tuple[int, dict]:
+    """A page as the server sends it to a cursor read: no total, and a cursor past its last row."""
+    return _page(ids, -1, 0, has_next, f"2023020001:{ids[-1]}" if has_next else None)
 
 
 class FakePool:
@@ -103,10 +109,21 @@ def test_the_default_page_size_is_on_the_wire(client):
 
     cs.download_pbp(disable_progress_bar=True)
 
-    assert pool.queries[0]["limit"] == ["50000"]
+    assert pool.queries[0]["limit"] == ["10000"]
 
 
-def test_three_pages_keep_their_order_and_offsets(client):
+def test_three_pages_follow_the_cursor_and_ask_for_no_total(client):
+    cs, pool = client([_cursor_page([1, 2], True), _cursor_page([3, 4], True), _cursor_page([5], False)])
+
+    pbp = cs.download_pbp(disable_progress_bar=True)
+
+    assert pbp["id"].to_list() == [1, 2, 3, 4, 5]
+    assert [query.get("after") for query in pool.queries] == [None, ["2023020001:2"], ["2023020001:4"]]
+    assert [query.get("offset") for query in pool.queries] == [["0"], None, None]
+    assert [query["with_total"] for query in pool.queries] == [["false"]] * 3
+
+
+def test_pages_without_a_cursor_fall_back_to_the_offset(client):
     cs, pool = client([_page([1, 2], 5, 0, True), _page([3, 4], 5, 2, True), _page([5], 5, 4, False)])
 
     pbp = cs.download_pbp(disable_progress_bar=True)
@@ -115,24 +132,41 @@ def test_three_pages_keep_their_order_and_offsets(client):
     assert [query["offset"] for query in pool.queries] == [["0"], ["2"], ["4"]]
 
 
-def test_a_502_on_page_two_recovers(client):
-    cs, pool = client([_page([1], 2, 0, True), (502, {"detail": "bad gateway"}), _page([2], 2, 1, False)])
+def test_a_502_on_page_two_retries_the_same_cursor(client):
+    cs, pool = client([_cursor_page([1], True), (502, {"detail": "bad gateway"}), _cursor_page([2], False)])
 
     with patch("chickenstats.api.api.time.sleep"):
         pbp = cs.download_pbp(disable_progress_bar=True)
 
     assert pbp["id"].to_list() == [1, 2]
-    assert [query["offset"] for query in pool.queries] == [["0"], ["1"], ["1"]]
+    assert [query.get("after") for query in pool.queries] == [None, ["2023020001:1"], ["2023020001:1"]]
+
+
+def test_a_failed_page_reports_its_cursor_and_after_resumes_from_it(client):
+    failures = [(503, {"detail": "unavailable"})] * 4
+    cs, pool = client([_cursor_page([1, 2], True), *failures, _cursor_page([3], False)])
+
+    with patch("chickenstats.api.api.time.sleep"), pytest.raises(APIDownloadError) as error:
+        cs.download_pbp(season=20232024, disable_progress_bar=True)
+
+    assert (error.value.cursor, error.value.offset, error.value.status) == ("2023020001:2", 2, 503)
+
+    pbp = cs.download_pbp(season=20232024, after=error.value.cursor, disable_progress_bar=True)
+
+    assert pbp["id"].to_list() == [3]
+    assert pool.queries[-1]["after"] == ["2023020001:2"]
+    assert "offset" not in pool.queries[-1]
 
 
 def test_a_free_tier_default_download_succeeds(client):
-    detail = "limit=50000 exceeds the maximum of 1000 rows per request for the 'free' tier."
-    cs, pool = client([(400, {"detail": detail}), _page([1], 1, 0, False)])
+    detail = "limit=10000 exceeds the maximum of 1000 rows per request for the 'free' tier."
+    cs, pool = client([(400, {"detail": detail}), _cursor_page([1], True), _cursor_page([2], False)])
 
     pbp = cs.download_pbp(disable_progress_bar=True)
 
-    assert pbp["id"].to_list() == [1]
-    assert [query["limit"] for query in pool.queries] == [["50000"], ["1000"]]
+    assert pbp["id"].to_list() == [1, 2]
+    assert [query["limit"] for query in pool.queries] == [["10000"], ["1000"], ["1000"]]
+    assert pool.queries[-1]["after"] == ["2023020001:1"]
 
 
 # -----------------------------------------------------------------------------
@@ -258,16 +292,16 @@ def test_the_default_id_page_size_is_on_the_wire(client):
     cs, pool = client([(200, [1, 2])])
 
     assert cs.check_pbp_game_ids() == [1, 2]
-    assert pool.queries[0]["limit"] == ["50000"]
+    assert pool.queries[0]["limit"] == ["25000"]
 
 
 def test_a_free_tier_check_reads_every_page_at_its_cap(client):
-    detail = "limit=50000 exceeds the maximum of 2 rows per request for the 'free' tier."
+    detail = "limit=25000 exceeds the maximum of 2 rows per request for the 'free' tier."
     cs, pool = client([(400, {"detail": detail}), (200, [1, 2]), (200, [3])])
 
     assert cs.check_stats_game_ids() == [1, 2, 3]
     assert [(query["limit"], query["offset"]) for query in pool.queries] == [
-        (["50000"], ["0"]),
+        (["25000"], ["0"]),
         (["2"], ["0"]),
         (["2"], ["2"]),
     ]

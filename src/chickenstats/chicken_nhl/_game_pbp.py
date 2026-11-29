@@ -796,7 +796,7 @@ class _GamePBPMixin(_GameBase[FrameT]):
         final_pbp, final_xg = [], []
         for play in events:
             if play["event"] in FENWICK_EVENTS or play["event"] == "BLOCK":
-                calculate_score_adjustment(play, self._score_adjustments)
+                calculate_score_adjustment(play)
 
             final_pbp.append(PBPEvent.model_validate(play).model_dump())
             if play["fenwick"]:

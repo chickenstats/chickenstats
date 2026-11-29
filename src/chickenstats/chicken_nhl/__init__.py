@@ -59,6 +59,7 @@ from chickenstats.chicken_nhl._aggregation import (
     prep_rolling_stats,
     prep_stints,
 )
+from chickenstats.chicken_nhl._score_adjust import SCORE_ADJUSTED_COLS, score_adjust
 from chickenstats.chicken_nhl._rolling_gax import (
     EWMA_HALF_LIFE,
     FORM_GAMES,
@@ -102,4 +103,6 @@ __all__ = [
     "SHOOTER_ID_COL",
     "GOALIE_ID_COL",
     "identity_columns",
+    "score_adjust",
+    "SCORE_ADJUSTED_COLS",
 ]

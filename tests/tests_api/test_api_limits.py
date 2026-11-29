@@ -100,6 +100,8 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "event_team",
         "opp_team",
         "strength_state",
+        "with_total",
+        "after",
     },
     "read_game_stats": {
         "season",

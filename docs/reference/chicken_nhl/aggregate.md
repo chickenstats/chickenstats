@@ -64,3 +64,9 @@ For more detailed walk-throughs or examples, please consult the **[:material-sch
 
 ##::: chickenstats.chicken_nhl.build_play_by_play_ext
     handler: python
+
+##::: chickenstats.chicken_nhl.score_adjust
+    handler: python
+
+##::: chickenstats.chicken_nhl.SCORE_ADJUSTED_COLS
+    handler: python

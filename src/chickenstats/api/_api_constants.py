@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-# Maximum batch sizes per endpoint; keep in step with the API's limits
-PBP_MAX_LIMIT: int = 50_000
-STATS_MAX_LIMIT: int = 50_000
-PRED_GOAL_MAX_LIMIT: int = 50_000
-RAW_MAX_LIMIT: int = 50_000
+# Maximum batch sizes per endpoint; keep in step with the API's limits.
+# The highest tier allows 25,000 rows a request, and /play_by_play 10,000 for every tier.
+PBP_MAX_LIMIT: int = 10_000
+STATS_MAX_LIMIT: int = 25_000
+PRED_GOAL_MAX_LIMIT: int = 25_000
+RAW_MAX_LIMIT: int = 25_000
 """Shared limit for the raw chicken_nhl endpoints (rosters, shifts, changes, games, players)."""
-IDS_MAX_LIMIT: int = 50_000
+IDS_MAX_LIMIT: int = 25_000
 """Shared limit for the game ID and play ID endpoints behind the check_* methods."""
 
 # Retries per page, retryable statuses, and the longest wait between tries

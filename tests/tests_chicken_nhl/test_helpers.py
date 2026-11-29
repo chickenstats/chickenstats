@@ -139,7 +139,7 @@ def _base_play(**overrides) -> dict:
 def test_calculate_score_adjustment_shot_home(score_adjustments):
     """A home shot gets the home weights at its score difference: shot, Fenwick and Corsi each their own."""
     weights = score_adjustments["5v5"][0]
-    result = calculate_score_adjustment(_base_play(), score_adjustments)
+    result = calculate_score_adjustment(_base_play())
 
     assert result["shot_adj"] == pytest.approx(weights["home_shot_weight"])
     assert result["fenwick_adj"] == pytest.approx(weights["home_fenwick_weight"])
@@ -150,7 +150,7 @@ def test_calculate_score_adjustment_shot_home(score_adjustments):
 def test_calculate_score_adjustment_block_opponent(score_adjustments):
     """A shot NSH blocks is weighted for CHI, the away team that shot it."""
     play = _base_play(event="BLOCK", event_team="NSH", opp_team="CHI", teammate_block=0, shot=0, fenwick=0, block=1)
-    result = calculate_score_adjustment(play, score_adjustments)
+    result = calculate_score_adjustment(play)
 
     assert result["block_adj"] == pytest.approx(score_adjustments["5v5"][0]["away_corsi_weight"])
 
@@ -169,8 +169,8 @@ def test_calculate_score_adjustment_blocked_power_play_shot(score_adjustments):
         block=1,
     )
 
-    shot_adj = calculate_score_adjustment(shot, score_adjustments)["corsi_adj"]
-    block_adj = calculate_score_adjustment(block, score_adjustments)["corsi_adj"]
+    shot_adj = calculate_score_adjustment(shot)["corsi_adj"]
+    block_adj = calculate_score_adjustment(block)["corsi_adj"]
 
     assert block_adj == pytest.approx(shot_adj)
 
@@ -273,7 +273,7 @@ def test_prepare_xg_does_nothing_without_pred_goal():
 def test_calculate_score_adjustment_block_teammate(score_adjustments):
     """A shot a teammate blocked is weighted for its event team, NSH at home, which shot it."""
     play = _base_play(event="BLOCK", event_team="NSH", opp_team="CHI", teammate_block=1, shot=0, fenwick=0, block=0)
-    result = calculate_score_adjustment(play, score_adjustments)
+    result = calculate_score_adjustment(play)
 
     assert result["teammate_block_adj"] == pytest.approx(score_adjustments["5v5"][0]["home_corsi_weight"])
 
@@ -281,7 +281,7 @@ def test_calculate_score_adjustment_block_teammate(score_adjustments):
 def test_calculate_score_adjustment_miss(score_adjustments):
     """A miss is weighted with the Fenwick weight."""
     play = _base_play(event="MISS", shot=0, miss=1, fenwick=1)
-    result = calculate_score_adjustment(play, score_adjustments)
+    result = calculate_score_adjustment(play)
 
     assert result["miss_adj"] == pytest.approx(score_adjustments["5v5"][0]["home_fenwick_weight"])
 
@@ -290,10 +290,8 @@ def test_calculate_score_adjustment_miss(score_adjustments):
 def test_calculate_score_adjustment_uses_the_home_score_difference(score_adjustments, home_score_diff, table_diff):
     """The weight is looked up at the home score difference, clamped to -3 and +3, for each side."""
     weights = score_adjustments["5v5"][table_diff]
-    home = calculate_score_adjustment(_base_play(home_score_diff=home_score_diff), score_adjustments)
-    away = calculate_score_adjustment(
-        _base_play(home_score_diff=home_score_diff, event_team="CHI", opp_team="NSH"), score_adjustments
-    )
+    home = calculate_score_adjustment(_base_play(home_score_diff=home_score_diff))
+    away = calculate_score_adjustment(_base_play(home_score_diff=home_score_diff, event_team="CHI", opp_team="NSH"))
 
     assert home["shot_adj"] == pytest.approx(weights["home_shot_weight"])
     assert away["shot_adj"] == pytest.approx(weights["away_shot_weight"])
@@ -302,7 +300,7 @@ def test_calculate_score_adjustment_uses_the_home_score_difference(score_adjustm
 def test_calculate_score_adjustment_empty_net_no_division(score_adjustments):
     """Strength state with 'E' uses identity weight (multiplied by 1)."""
     play = _base_play(strength_state="5v4E")
-    result = calculate_score_adjustment(play, score_adjustments)
+    result = calculate_score_adjustment(play)
     assert "shot_adj" in result
     assert result["shot_adj"] == play["shot"]
 
@@ -328,7 +326,7 @@ def test_calculate_score_adjustment_disadvantage_flips_home(score_adjustments):
         fenwick=1,
         corsi=1,
     )
-    result = calculate_score_adjustment(play, score_adjustments)
+    result = calculate_score_adjustment(play)
 
     # Home team ("NSH") is shorthanded (4v5), so is_home flips to the away perspective and
     # the strength state reverses to "5v4" for the weight-table lookup.
@@ -351,7 +349,7 @@ def test_calculate_score_adjustment_disadvantage_flips_home(score_adjustments):
 def test_calculate_score_adjustment_non_shot_event_unchanged(score_adjustments):
     """Non-shot events (e.g. FACEOFF) pass through without adding _adj keys."""
     play = _base_play(event="FACEOFF")
-    result = calculate_score_adjustment(play, score_adjustments)
+    result = calculate_score_adjustment(play)
     assert "shot_adj" not in result
 
 
