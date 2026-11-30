@@ -3,6 +3,13 @@
 Changes that affect users of the package, newest release first. Generated from commit subjects by git-cliff;
 see CONTRIBUTING.md for the commit format.
 
+## [1.9.5] - 2026-11-29
+
+### Added
+
+- **chicken_nhl**: Add score_adjust for a whole play-by-play table
+- **api**: Page download_pbp with the after cursor
+
 ## [1.9.4] - 2026-11-25
 
 ### Breaking changes
