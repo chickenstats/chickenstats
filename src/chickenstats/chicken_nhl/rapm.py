@@ -149,7 +149,8 @@ def build_position_map(df: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
 
     return (
         pl.concat(frames)
-        .drop_nulls("api_id")
+        # A player with no NHL API id is an empty item
+        .filter(pl.col("api_id").is_not_null() & (pl.col("api_id").cast(pl.String) != ""))
         .group_by("api_id")
         .agg(pl.col(column).drop_nulls().mode().sort().first() for column in ("position", "player"))
         .with_columns(pl.col("api_id").cast(pl.Int64))

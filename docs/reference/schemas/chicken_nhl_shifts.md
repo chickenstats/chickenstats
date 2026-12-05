@@ -19,7 +19,7 @@ Returned by `Scraper.shifts`, `Game.shifts_df`. See [Output schemas](index.md) f
 | 6 | `team_name` | `String` | no |  | Full team name, e.g., NASHVILLE PREDATORS |
 | 7 | `player_name` | `String` | no |  | Player's name, e.g., FILIP FORSBERG |
 | 8 | `eh_id` | `String` | no |  | Evolving Hockey ID for the player, e.g., FILIP.FORSBERG |
-| 9 | `api_id` | `Int64` | no |  | NHL API ID for the player, e.g., 8475166 |
+| 9 | `api_id` | `Int64` | yes |  | NHL API ID for the player, None for a player missing from the NHL API roster, e.g., 8475166 |
 | 10 | `team_jersey` | `String` | no |  | Team and jersey combination used for player identification, e.g., NSH9 |
 | 11 | `position` | `String` | no |  | Player's position, e.g., L |
 | 12 | `jersey` | `Int64` | no |  | Player's jersey number, e.g., 9 |

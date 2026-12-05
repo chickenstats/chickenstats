@@ -28,7 +28,7 @@ Returned by `Scraper.xg_fields`, `Game.xg_fields_df`. See [Output schemas](index
 | 15 | `is_rebound` | `Int64` | no |  | Whether the prior event was the shooting team's own shot, miss or blocked attempt, no more than 3 seconds earlier, e.g., 1 |
 | 16 | `rush_attempt` | `Int64` | no |  | Whether the prior event was in the neutral zone, no more than 4 seconds earlier, e.g., 0 |
 | 17 | `is_scramble` | `Int64` | no |  | Whether the prior event was a giveaway or takeaway, 1 to 4 seconds earlier, e.g., 0 |
-| 18 | `is_home` | `Int64` | no |  | Whether event team is home, e.g., 0 |
+| 18 | `is_home` | `Int64` | no |  | Whether event team is home, 0 for an event with no team or of neither team, e.g., 0 |
 | 19 | `seconds_since_last` | `Float64` | yes | seconds | Seconds since the prior event, null when there is none or it came in the same second, e.g., 3.0 |
 | 20 | `distance_from_last` | `Float64` | yes | feet | Distance between the shot and the prior event, null when there is none or it has no coordinates, e.g., 25.0 |
 | 21 | `play_speed` | `Float64` | yes | feet per second | distance_from_last divided by seconds_since_last, null when either is null, e.g., 8.333333 |

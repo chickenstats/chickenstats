@@ -476,7 +476,7 @@
     ["team_name", "String", false],
     ["player_name", "String", false],
     ["eh_id", "String", false],
-    ["api_id", "Int64", false],
+    ["api_id", "Int64", true],
     ["team_jersey", "String", false],
     ["position", "String", false],
     ["jersey", "Int64", false],

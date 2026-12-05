@@ -28,11 +28,13 @@ def _join_list(v) -> str | None:
     """Normalize a field value for storage as a plain string.
 
     - ``list`` with items → comma-separated string, e.g. ``[1, 2]`` → ``"1, 2"``
+    - ``None`` in a list  → an empty item, e.g. ``[1, None, 2]`` → ``"1, , 2"`` and ``[None]`` → ``""``,
+      so the items stay aligned with the other lineup columns
     - non-list truthy     → returned unchanged
     - empty or falsy      → ``None`` (covers ``[]``, ``None``, ``""``, ``0``, ``False``)
     """
     if isinstance(v, list) and v:
-        return ", ".join(str(x) for x in v)
+        return ", ".join("" if x is None else str(x) for x in v)
     return v or None
 
 
@@ -300,7 +302,7 @@ class PlayerShift(ChickenBaseModel):
     team_name: str
     player_name: str
     eh_id: str
-    api_id: int
+    api_id: int | None
     team_jersey: str
     position: str
     jersey: int
