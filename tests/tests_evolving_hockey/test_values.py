@@ -1,9 +1,11 @@
 """Value tests for evolving_hockey on the saved games, converted to the shape of the exports."""
 
+import itertools
+
 import polars as pl
 import pytest
 
-from chickenstats.chicken_nhl._game_utils import calculate_score_adjustment, load_score_adjustments
+from chickenstats.chicken_nhl._game_utils import calculate_score_adjustment, load_score_adjustments, prepare_xg
 from chickenstats.evolving_hockey import prep_gar, prep_ind, prep_oi, prep_pbp, prep_stats, prep_team_stats, prep_xgar
 from chickenstats.evolving_hockey._weights import get_adj_weights_lf
 
@@ -265,3 +267,82 @@ def test_the_weights_table_matches_chicken_nhl_everywhere():
         )
         for stat, weight in columns.items():
             assert row[weight] == pytest.approx(play[f"{stat}_adj"]), (row, stat)
+
+
+XG_COLUMNS = ["pred_goal", "pred_goal_adj"]
+OWN_ON_ICE = ["forwards_eh_id", "defense_eh_id", "own_goalie_eh_id"]
+OPP_ON_ICE = ["opp_forwards_eh_id", "opp_defense_eh_id", "opp_goalie_eh_id"]
+
+
+def xg_by_player(pbp: pl.DataFrame, player_columns: list[str]) -> dict:
+    """Add up each event's xG and adjusted xG for every player named in the columns, by game.
+
+    The columns hold one eh_id or several joined by commas. Totals of zero are left out.
+    """
+    totals: dict[tuple, float] = {}
+    for row in pbp.filter(pl.col("pred_goal").is_not_null()).iter_rows(named=True):
+        players = {player.strip() for column in player_columns if row[column] for player in row[column].split(",")}
+        for player, xg_column in itertools.product(players, XG_COLUMNS):
+            key = (row["game_id"], player, xg_column)
+            totals[key] = totals.get(key, 0.0) + row[xg_column]
+
+    return {key: value for key, value in totals.items() if value}
+
+
+def xg_from_output(frame: pl.DataFrame, stat: str) -> dict:
+    """The output's xG and adjusted xG by game and eh_id, keyed like ``xg_by_player``, with totals of zero left out."""
+    columns = {stat: "pred_goal", f"{stat}_adj": "pred_goal_adj"}
+    rows = frame.group_by("game_id", "eh_id").agg(pl.col(list(columns)).sum()).to_dicts()
+
+    return {
+        (row["game_id"], row["eh_id"], xg_column): row[column]
+        for row in rows
+        for column, xg_column in columns.items()
+        if row[column]
+    }
+
+
+def test_the_adjusted_xg_differs_from_the_xg(pbp_polars):
+    """Otherwise the checks below could not tell the two columns apart."""
+    shots = pbp_polars.filter(pl.col("pred_goal").is_not_null())
+
+    assert (shots["pred_goal"] != shots["pred_goal_adj"]).any()
+
+
+@pytest.mark.parametrize("prep", ["prep_ind", "prep_stats"])
+def test_individual_xg_is_the_shooters_xg(pbp_polars, prep):
+    expected = xg_by_player(pbp_polars, ["event_player_1_eh_id"])
+    if prep == "prep_ind":
+        output = prep_ind(pbp_polars)
+    else:
+        output = prep_stats(pbp_polars, disable_progress_bar=True)
+
+    assert expected
+    assert xg_from_output(output, "ixg") == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("prep", ["prep_oi", "prep_stats"])
+@pytest.mark.parametrize(("stat", "on_ice"), [("xgf", OWN_ON_ICE), ("xga", OPP_ON_ICE)], ids=["xgf", "xga"])
+def test_on_ice_xg_is_the_xg_of_every_shot_while_on_the_ice(pbp_polars, prep, stat, on_ice):
+    expected = xg_by_player(pbp_polars, on_ice)
+    if prep == "prep_oi":
+        output = prep_oi(pbp_polars)
+    else:
+        output = prep_stats(pbp_polars, disable_progress_bar=True)
+
+    assert expected
+    assert xg_from_output(output, stat) == pytest.approx(expected)
+
+
+def test_adjusted_xg_uses_the_chicken_nhl_weights(pbp_polars, chicken):
+    """Weight the same xG with chicken_nhl's own adjustment and compare each shot."""
+    eh_xg = pbp_polars.filter(pl.col("pred_goal").is_not_null()).select(
+        "game_id", pl.col("event_index").alias("event_idx"), "pred_goal", pl.col("pred_goal_adj").alias("eh_adj")
+    )
+    shots = chicken.play_by_play.drop("pred_goal", "pred_goal_adj", strict=False).join(
+        eh_xg, on=["game_id", "event_idx"], how="inner"
+    )
+    adjusted = prepare_xg(shots)
+
+    assert adjusted.height == eh_xg.height
+    assert adjusted["pred_goal_adj"].to_list() == pytest.approx(adjusted["eh_adj"].to_list())

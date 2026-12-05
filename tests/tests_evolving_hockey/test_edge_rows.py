@@ -4,9 +4,12 @@ Each game here has two players and a goalie a side. The rows use the order and t
 names the away player first whoever won it, a blocked shot starts from the shooter, and four teams have dotted codes.
 """
 
+import re
+
 import polars as pl
 import pytest
 
+from chickenstats.chicken_nhl._agg_constants import TEAMMATE_BLOCK_PATTERN
 from chickenstats.evolving_hockey import prep_gar, prep_lines, prep_pbp, prep_stats, prep_team_stats
 from chickenstats.exceptions import InvalidInputError
 
@@ -256,17 +259,16 @@ def test_gar_ids_follow_the_same_rule(raw_gar_skater_polars, raw_gar_goalie_pola
     assert gar["player"].to_list()[:3] == ["A.J. GREER", "TIM STUTZLE", "SEBASTIAN AHO"]
 
 
-def test_a_teammate_block_counts_as_a_blocked_attempt_with_no_blocker():
-    pbp = prepped(
-        [
-            event(
-                "BLOCK",
-                event_team="N.J",
-                event_player_1="JACK.HUGHES",
-                event_description="N.J #86 HUGHES BLOCKED BY TEAMMATE, Wrist, Off. Zone",
-            )
-        ]
-    )
+TEAMMATE_BLOCKS = [
+    "N.J #86 HUGHES BLOCKED BY TEAMMATE, Wrist, Off. Zone",
+    "N.J #86 HUGHES BLOCKED BY OTHER, Wrist, Off. Zone",
+    "N.J #86 HUGHES TEAMMATE-BLOCKED BY N.J #2 HAMILTON, Wrist, Off. Zone",
+]
+
+
+@pytest.mark.parametrize("description", TEAMMATE_BLOCKS, ids=["teammate", "other", "teammate-blocked"])
+def test_a_teammate_block_counts_as_a_blocked_attempt_with_no_blocker(description):
+    pbp = prepped([event("BLOCK", event_team="N.J", event_player_1="JACK.HUGHES", event_description=description)])
 
     row = pbp.row(0, named=True)
     team_stats = prep_team_stats(pbp, strength_state=False, disable_progress_bar=True)
@@ -276,6 +278,28 @@ def test_a_teammate_block_counts_as_a_blocked_attempt_with_no_blocker():
     assert team_stats.filter(pl.col("team") == "NJD")["teammate_block"].to_list() == [1]
     assert team_stats.filter(pl.col("team") == "NJD")["bsf"].to_list() == [1]
     assert team_stats.filter(pl.col("team") == "SJS")["opp_teammate_block"].to_list() == [1]
+
+
+@pytest.mark.parametrize(
+    "description",
+    [*TEAMMATE_BLOCKS, "N.J #86 HUGHES BLOCKED BY S.J #38 FERRARO, Wrist, Off. Zone"],
+    ids=["teammate", "other", "teammate-blocked", "opponent"],
+)
+def test_teammate_blocks_are_the_ones_chicken_nhl_finds(description):
+    """The exports keep the NHL report's wording, so a block is a teammate block where chicken_nhl says it is."""
+    pbp = prepped(
+        [
+            event(
+                "BLOCK",
+                event_team="N.J",
+                event_player_1="JACK.HUGHES",
+                event_player_2=None if "TEAMMATE" in description else "MARIO.FERRARO",
+                event_description=description,
+            )
+        ]
+    )
+
+    assert pbp["teammate_block"].to_list() == [int(bool(re.search(TEAMMATE_BLOCK_PATTERN, description)))]
 
 
 def test_a_season_is_one_row_for_regular_season_and_playoffs():

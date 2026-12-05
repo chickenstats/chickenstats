@@ -15,6 +15,8 @@ duplicate_names = {
     "NATHAN.SMITH": pl.col("season") >= 20212022,
     "DANIIL.TARASOV": pl.col("position") == "G",
     "ELIAS.PETTERSSON": ((pl.col("position") == "D") | (pl.col("team_jersey") == "VAN25")),
+    "MATT.MURRAY": pl.col("team_jersey").str.ends_with("32"),
+    "RYAN.JOHNSON": pl.col("season") >= 20232024,
 }
 
 # Names to shorten
