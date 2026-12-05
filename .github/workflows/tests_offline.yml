@@ -63,6 +63,8 @@ jobs:
     name: lowest dependency versions
     if: github.event_name == 'push' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.11'
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7.0.1
@@ -74,7 +76,7 @@ jobs:
 
       - name: Install the package at its lowest versions
         run: |
-          uv venv --python 3.11
+          uv venv
           uv pip install --resolution lowest-direct . "pytest>=8.3.2" "pytest-xdist>=3.8.0" "pytest-rerunfailures>=15.0" "pytest-cov>=5.0.0"
 
       - name: Run the offline tests
