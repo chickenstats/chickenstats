@@ -16,6 +16,7 @@ from chickenstats.exceptions import InvalidGameIDError, ReportUnavailableError, 
 from chickenstats.utilities.enums import Backend
 from chickenstats.utilities.types import FrameT
 from chickenstats.utilities.utilities import ChickenSession, _to_backend, _validate_backend
+from chickenstats.chicken_nhl._espn import EspnFetch, fetch_espn_game
 from chickenstats.chicken_nhl._game_utils import is_cut_off, overtime_seconds, prefetch_concurrent
 
 logger = logging.getLogger(__name__)
@@ -118,6 +119,7 @@ class _GameBase(Generic[FrameT]):
         away_shifts_endpoint: str
         html_events_endpoint: str
         _requests_session: ChickenSession
+        _espn_fetch: EspnFetch | None
         _report_failures: dict[str, str]
         _api_error: RequestException | InvalidGameIDError | None
 
@@ -139,6 +141,7 @@ class _GameBase(Generic[FrameT]):
         def _fetch_html_events(self) -> list: ...
         def _fetch_html_rosters(self) -> list: ...
         def _fetch_shifts(self) -> list: ...
+        def _fetch_espn(self) -> EspnFetch: ...
         def _finalize_dataframe(self, data: list, schema: pl.Schema) -> FrameT: ...
         def _prefetch_needed(
             self, *tasks: tuple[Callable[[], object], tuple[str, ...]]
@@ -238,6 +241,8 @@ class _GameCore(_GameBase[FrameT]):
         self._report_failures: dict[str, str] = {}
         # A failed API request is raised again, not retried
         self._api_error: RequestException | InvalidGameIDError | None = None
+        # ESPN's download for a game before 2010-11, populated by prefetch() or on first use
+        self._espn_fetch: EspnFetch | None = None
 
     def __repr__(self) -> str:
         """Return a string representation of the Game object."""
@@ -305,6 +310,29 @@ class _GameCore(_GameBase[FrameT]):
 
         # Stored last so a failed parse is refetched
         self.api_response = response
+
+    def _fetch_espn(self) -> EspnFetch:
+        """Download ESPN's summary of a game from before 2010-11, which has the coordinates the NHL API lacks.
+
+        Never raises for ESPN: a failed request leaves the game without coordinates and sets ``_espn_missed``.
+        """
+        if self._espn_fetch is None:
+            if self.season >= FIRST_API_COORDS_SEASON:
+                fetched = EspnFetch(None, False)
+            else:
+                self._fetch_api_data()
+                fetched = fetch_espn_game(
+                    self.game_date, self.home_team["abbrev"], self.away_team["abbrev"], self._requests_session
+                )
+                if fetched.missed:
+                    logger.warning("Game %s: ESPN's coordinates could not be downloaded", self.game_id)
+            self._espn_fetch = fetched
+        return self._espn_fetch
+
+    @property
+    def _espn_missed(self) -> bool:
+        """Whether a request for ESPN's coordinates failed in a way a later try can fix."""
+        return self._espn_fetch is not None and self._espn_fetch.missed
 
     def _get_report(self, url: str, report: str) -> requests.Response | None:
         """Fetch one HTML report, or record why it failed and return None."""
@@ -381,7 +409,8 @@ class _GameCore(_GameBase[FrameT]):
         """Pre-fetch all raw network data in parallel to warm the cache.
 
         Calling this before accessing any property fetches the API response, then runs the
-        report requests concurrently, so subsequent property accesses (api_events, html_events, shifts, etc.)
+        report requests concurrently, with ESPN's for a game before 2010-11, so subsequent property
+        accesses (api_events, html_events, shifts, etc.)
         use pre-cached results rather than triggering sequential lazy fetches. Tasks whose
         target is already cached (e.g. pre-seeded from a prior scrape) are skipped.
 
@@ -395,6 +424,7 @@ class _GameCore(_GameBase[FrameT]):
             (self._fetch_html_events, ("html_events",)),
             (self._fetch_html_rosters, ("html_rosters", "rosters")),
             (self._fetch_shifts, ("shifts", "changes")),
+            (self._fetch_espn, ("_espn_coordinates",)),
         )
         _ = self.api_events
         _ = self.api_rosters

@@ -117,7 +117,7 @@ def _is_network_failure(exc: BaseException) -> bool:
 
 
 # Keys of a scrape result that describe the game rather than hold one of its data types
-_RESULT_META_KEYS = frozenset({"game_id", "game_state"})
+_RESULT_META_KEYS = frozenset({"game_id", "game_state", "espn_missed"})
 
 
 def normalize_game_ids(game_ids: Sequence[str | float | int] | pd.Series | pl.Series | str | float | int) -> list[int]:
@@ -347,7 +347,8 @@ class _ScraperCore(_ScraperBase[FrameT]):
     def provisional_games(self) -> list[int]:
         """Scraped game IDs whose data can still change, in ``game_ids`` order.
 
-        A game is final once every type stored for it was fetched when the game was ``"OFF"``. Until then
+        A game is final once every type stored for it was fetched when the game was ``"OFF"`` and, for a game
+        from before 2010-11, ESPN's coordinates did not fail to download. Until then
         [`refresh()`][chickenstats.chicken_nhl.scraper.Scraper.refresh] fetches it again, and reading a frame
         returns what the last fetch got.
 
@@ -441,6 +442,7 @@ class _ScraperCore(_ScraperBase[FrameT]):
             else:
                 game._fetch_api_data()
                 result["game_state"] = game.game_state
+            result["espn_missed"] = game._espn_missed
             return result
 
         except GameNotStartedError as exc:
@@ -530,9 +532,9 @@ class _ScraperCore(_ScraperBase[FrameT]):
                         getattr(self, _SCRAPE_REGISTRY[key].attr)[game_id] = frame
                     self._game_states[game_id] = result["game_state"]
                     self._stale.discard(game_id)
-                    # Not final until fetched at OFF
+                    # Not final until fetched at OFF, with ESPN's coordinates if it needs them
                     final_types = self._final_types.setdefault(game_id, set())
-                    if result["game_state"] == FINAL_STATE:
+                    if result["game_state"] == FINAL_STATE and not result.get("espn_missed"):
                         final_types.update(frames)
                     else:
                         final_types.difference_update(frames)
@@ -668,7 +670,7 @@ class _ScraperCore(_ScraperBase[FrameT]):
             game_ids (list or int or float or str or None):
                 Games to fetch again, which must already be in the Scraper. Default ``None`` fetches every game
                 that is not final, that is, every game the API has not yet reported as ``OFF``, failed games
-                included.
+                included, and every game from before 2010-11 whose ESPN coordinates failed to download.
 
         Raises:
             InvalidInputError: If a game ID is not in the Scraper.

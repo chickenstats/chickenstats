@@ -174,7 +174,12 @@ class _GamePBPMixin(_GameBase[FrameT]):
         if self.season >= FIRST_API_COORDS_SEASON:
             return {}
         return espn_coordinates(
-            self.game_date, self.home_team["abbrev"], self.away_team["abbrev"], self.html_events, self._requests_session
+            self.game_date,
+            self.home_team["abbrev"],
+            self.away_team["abbrev"],
+            self.html_events,
+            self._requests_session,
+            fetched=self._fetch_espn(),
         )
 
     def _merge_pbp_events(self, html_events: list, api_events: list, changes: list, rosters: list) -> list:
@@ -820,6 +825,7 @@ class _GamePBPMixin(_GameBase[FrameT]):
             (self._fetch_html_events, ("html_events",)),
             (self._fetch_html_rosters, ("html_rosters", "rosters")),
             (self._fetch_shifts, ("shifts", "changes")),
+            (self._fetch_espn, ("_espn_coordinates",)),
         )
         if self.game_state in NOT_STARTED_STATES:
             raise GameNotStartedError(
