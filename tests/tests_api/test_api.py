@@ -18,13 +18,14 @@ except ImportError:
     HAS_PANDAS = False
 
 from chickenstats_api.exceptions import (
+    ApiException,
     BadRequestException,
     ServiceException,
     UnauthorizedException,
     UnprocessableEntityException,
 )
 
-from chickenstats.api.api import ChickenStats, ChickenUser, _tier_cap
+from chickenstats.api.api import APIError, ChickenStats, ChickenUser, _api_errors, _tier_cap, _unbounded
 from chickenstats.exceptions import APIDownloadError, UnsupportedBackendError
 
 
@@ -695,3 +696,273 @@ def test_strengths_reach_the_play_by_play_query(cs):
         cs.download_pbp(strengths=["5v5", "4v4"], disable_progress_bar=True)
 
     assert read.call_args.kwargs["strength_state"] == ["5v5", "4v4"]
+
+
+# -----------------------------------------------------------------------------
+# Each download sends its filters to its SDK method
+# -----------------------------------------------------------------------------
+
+NSH = "NSH"
+FORSBERG = "FILIP FORSBERG"
+
+# method, SDK class, SDK method, arguments, the query they become, and the default page size
+_DOWNLOADS = [
+    (
+        "download_pbp",
+        "PlayByPlayApi",
+        "read_pbp",
+        {"season": 2023, "game_id": "2023020001", "event": "GOAL", "player_1": FORSBERG, "goalie": "JUUSE SAROS"},
+        {"season": [20232024], "game_id": [2023020001], "event": ["GOAL"], "player_1": [FORSBERG]},
+        10_000,
+    ),
+    (
+        "download_game_stats",
+        "StatsApi",
+        "read_game_stats",
+        {"season": 2023, "player": FORSBERG, "eh_id": "FILIP.FORSBERG", "api_id": 8476887, "level": "period"},
+        {"season": [20232024], "player": [FORSBERG], "eh_id": ["FILIP.FORSBERG"], "api_id": [8476887]},
+        25_000,
+    ),
+    (
+        "download_season_stats",
+        "StatsApi",
+        "read_season_stats",
+        {"season": 20232024, "team": NSH, "teammates": True, "opposition": True},
+        {"season": [20232024], "team": [NSH], "teammates": True, "opposition": True},
+        25_000,
+    ),
+    (
+        "download_game_team_stats",
+        "TeamStatsApi",
+        "read_game_team_stats",
+        {"season": "2023", "team": NSH, "opp_team": "TBL"},
+        {"season": [20232024], "team": [NSH], "opp_team": ["TBL"]},
+        25_000,
+    ),
+    (
+        "download_season_team_stats",
+        "TeamStatsApi",
+        "read_season_team_stats",
+        {"season": [2023, 20242025], "sessions": "P"},
+        {"season": [20232024, 20242025], "sessions": ["P"]},
+        25_000,
+    ),
+    (
+        "download_game_lines",
+        "LinesApi",
+        "read_game_lines",
+        {"season": 2023, "game_id": 2023020001},
+        {"season": [20232024], "game_id": [2023020001]},
+        25_000,
+    ),
+    (
+        "download_season_lines",
+        "LinesApi",
+        "read_season_lines",
+        {"season": 2023, "team": NSH},
+        {"season": [20232024], "team": [NSH]},
+        25_000,
+    ),
+    (
+        "download_rapm",
+        "RapmApi",
+        "read_rapm",
+        {"season": 2024, "sessions": "R", "api_id": 8476887, "name": FORSBERG, "team": NSH, "situation": "5v5"},
+        {
+            "season": [20242025],
+            "sessions": ["R"],
+            "api_id": [8476887],
+            "player": [FORSBERG],
+            "team": [NSH],
+            "situation": ["5v5"],
+        },
+        25_000,
+    ),
+    (
+        "download_pred_goal",
+        "InferenceApi",
+        "read_pred_goal",
+        {"season": 2024, "sessions": "R", "game_id": 2024020001},
+        {"season": [20242025], "sessions": ["R"], "game_id": [2024020001]},
+        25_000,
+    ),
+    ("download_live_pbp", "LiveApi", "read_live_pbp", {"game_id": "2024021000"}, {"game_id": [2024021000]}, 25_000),
+    (
+        "download_rosters",
+        "RostersApi",
+        "read_rosters",
+        {"game_id": 2023020001, "api_id": "8476887", "team": NSH},
+        {"game_id": [2023020001], "api_id": [8476887], "team": [NSH]},
+        25_000,
+    ),
+    (
+        "download_shifts",
+        "ShiftsApi",
+        "read_shifts",
+        {"season": 2023, "sessions": "R", "game_id": 2023020001, "api_id": 8476887, "team": NSH, "period": 1},
+        {
+            "season": [20232024],
+            "sessions": ["R"],
+            "game_id": [2023020001],
+            "api_id": [8476887],
+            "team": [NSH],
+            "period": [1],
+        },
+        25_000,
+    ),
+    (
+        "download_changes",
+        "ChangesApi",
+        "read_changes",
+        {"season": 2023, "sessions": "R", "game_id": 2023020001, "event_team": NSH, "period": [1, 2]},
+        {"season": [20232024], "sessions": ["R"], "game_id": [2023020001], "event_team": [NSH], "period": [1, 2]},
+        25_000,
+    ),
+    (
+        "download_games",
+        "GamesApi",
+        "read_games",
+        {"season": 2023, "sessions": "R", "team": NSH},
+        {"season": [20232024], "sessions": ["R"], "team": [NSH]},
+        25_000,
+    ),
+    (
+        "download_players",
+        "PlayersApi",
+        "read_players",
+        {"name": [FORSBERG, "ROMAN JOSI"], "api_id": 8476887, "eh_id": "FILIP.FORSBERG"},
+        {"name": [FORSBERG, "ROMAN JOSI"], "api_id": [8476887], "eh_id": ["FILIP.FORSBERG"]},
+        25_000,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("method", "api_cls", "sdk_method", "arguments", "query", "limit"), _DOWNLOADS, ids=[case[0] for case in _DOWNLOADS]
+)
+def test_a_download_sends_its_filters_and_returns_the_rows(cs, method, api_cls, sdk_method, arguments, query, limit):
+    rows = [{"id": 1, "empty": None}, {"id": 2, "empty": None}]
+    with patch(f"chickenstats.api.api.chickenstats_api.{api_cls}") as MockApi:
+        read = getattr(MockApi.return_value, sdk_method)
+        read.return_value = _make_page(rows, total=2, has_next=False)
+        result = getattr(cs, method)(**arguments, disable_progress_bar=True)
+
+    assert_frame_equal(result, pl.DataFrame({"id": [1, 2]}))
+    read.assert_called_once()
+    sent = read.call_args.kwargs
+    assert {key: sent[key] for key in query} == query
+    assert sent["limit"] == limit
+    assert sent["_request_timeout"] == (3.05, 60)
+
+
+def test_get_live_games_returns_the_games(cs):
+    with patch("chickenstats.api.api.chickenstats_api.LiveApi") as MockApi:
+        MockApi.return_value.read_live_games.return_value = [{"game_id": 2024021000, "home_team": NSH}]
+        games = cs.get_live_games()
+
+    assert games.to_dicts() == [{"game_id": 2024021000, "home_team": NSH}]
+    MockApi.return_value.read_live_games.assert_called_once_with(_request_timeout=(3.05, 60))
+
+
+def test_no_live_games_is_an_empty_frame(cs):
+    with patch("chickenstats.api.api.chickenstats_api.LiveApi") as MockApi:
+        MockApi.return_value.read_live_games.return_value = []
+
+        assert cs.get_live_games().is_empty()
+
+
+def test_the_class_docstring_example_runs(cs):
+    """The example passes start years, which once reached the API as they were and found nothing."""
+    with (
+        patch("chickenstats.api.api.chickenstats_api.PlayByPlayApi") as MockPbp,
+        patch("chickenstats.api.api.chickenstats_api.StatsApi") as MockStats,
+    ):
+        MockPbp.return_value.read_pbp.return_value = _make_page([{"a": 1}], total=1, has_next=False)
+        MockStats.return_value.read_game_stats.return_value = _make_page([{"a": 1}], total=1, has_next=False)
+
+        seasons = [2024]
+        events = ["GOAL", "SHOT", "MISS"]
+        strengths = ["5v5"]
+        players = [FORSBERG]
+        cs.download_pbp(season=seasons, event=events, player_1=players, strengths=strengths, disable_progress_bar=True)
+        cs.download_game_stats(season=seasons, player=players, strengths=strengths, disable_progress_bar=True)
+
+    assert MockPbp.return_value.read_pbp.call_args.kwargs["season"] == [20242025]
+    assert MockStats.return_value.read_game_stats.call_args.kwargs["season"] == [20242025]
+
+
+# -----------------------------------------------------------------------------
+# The signed-in user
+# -----------------------------------------------------------------------------
+
+
+def test_test_token_returns_the_profile(cs):
+    with patch("chickenstats.api.api.chickenstats_api.UsersApi") as MockUsers:
+        MockUsers.return_value.read_user_me.return_value = "profile"
+
+        assert cs.user.test_token() == "profile"
+
+    MockUsers.return_value.read_user_me.assert_called_once_with(_request_timeout=(3.05, 60))
+
+
+def test_chickenstats_logout_signs_the_user_out(cs, login_api, credentials_path):
+    cs.logout()
+
+    assert login_api.return_value.revoke_token.call_args.kwargs["token"] == "test-refresh-token"
+    assert not credentials_path.exists()
+    assert cs.access_token == ""
+
+
+def test_a_named_token_cannot_sign_out_everywhere(login_api):
+    from chickenstats.exceptions import AuthError
+
+    user = ChickenUser(token="cs_named")
+
+    with pytest.raises(AuthError, match="can't sign out sessions"):
+        user.logout(everywhere=True)
+
+    login_api.return_value.end_all_sessions.assert_not_called()
+
+
+def test_a_named_token_signs_out_without_the_server(login_api, credentials_path):
+    _save_login(credentials_path)
+    user = ChickenUser(token="cs_named")
+
+    user.logout()
+
+    login_api.return_value.revoke_token.assert_not_called()
+    assert credentials_path.exists()
+    assert user.access_token == ""
+
+
+def test_a_refused_sign_out_is_an_auth_error(cs, login_api):
+    from chickenstats.exceptions import AuthError
+
+    login_api.return_value.revoke_token.side_effect = ApiException(status=500, reason="Server Error")
+
+    with pytest.raises(AuthError, match="Could not sign out: Server Error"):
+        cs.logout()
+
+
+# -----------------------------------------------------------------------------
+# Error bodies that are not the server's JSON
+# -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("body", [None, "<html>Bad Gateway</html>", '{"error": "no detail"}'])
+def test_an_unreadable_error_body_is_not_a_tier_cap_or_an_unbounded_read(body):
+    assert _tier_cap(BadRequestException(status=400, reason="Bad Request", body=body)) is None
+    assert _unbounded(UnprocessableEntityException(status=422, reason="Unprocessable", body=body)) is False
+
+
+def test_an_api_error_passes_through_a_second_wrapper():
+    error = APIError(status=404, reason="Not Found")
+
+    @_api_errors
+    def download():
+        raise error
+
+    with pytest.raises(APIError) as raised:
+        download()
+
+    assert raised.value is error

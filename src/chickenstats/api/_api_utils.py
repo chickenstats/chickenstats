@@ -35,3 +35,20 @@ def _to_str_list(v: list | str | None) -> list[str] | None:
     if isinstance(v, str):
         return [v]
     return list(v)
+
+
+def _to_season_list(v: list | int | str | None) -> list[int] | None:
+    """Coerce a season parameter to ``list[int] | None`` of 8-digit season IDs.
+
+    Parameters:
+        v: Seasons as 8-digit IDs (``20242025``) or four-digit start years (``2024``),
+           alone or in an iterable, or ``None``.
+
+    Returns:
+        ``None`` when *v* is ``None``; otherwise a ``list[int]`` in which each start
+        year has become its season ID, so ``2024`` is ``20242025``.
+    """
+    seasons = _to_int_list(v)
+    if seasons is None:
+        return None
+    return [season * 10_000 + season + 1 if 1_000 <= season <= 9_999 else season for season in seasons]

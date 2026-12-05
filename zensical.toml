@@ -39,6 +39,8 @@ nav = [
           {"stats" = "reference/evolving_hockey/stats.md"},]},
       {"utilities" = [
           {"ChickenSession" = "reference/utilities/session.md"},]},
+      {"api" = [
+          {"client" = "reference/api/client.md"},]},
       {"exceptions" = "reference/exceptions.md"},
       {"schemas" = [
           "reference/schemas/index.md",
