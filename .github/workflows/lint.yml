@@ -13,12 +13,6 @@ permissions:
 
 jobs:
   lint:
-    # The push already linted a branch from this repo, so a pull request lints only from a fork,
-    # or from the changelog branch, whose push by the release app starts no run
-    if: >-
-      github.event_name != 'pull_request'
-      || github.event.pull_request.head.repo.fork
-      || startsWith(github.head_ref, 'changelog/')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
@@ -28,7 +22,7 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.0
 
       - name: Install the project
-        run: uv sync --dev --all-extras
+        run: uv sync --locked --dev --all-extras
 
       - name: ruff check
         run: uv run ruff check --no-fix --output-format=github src/ tests/ scripts/
