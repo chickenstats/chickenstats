@@ -3,6 +3,29 @@
 Changes that affect users of the package, newest release first. Generated from commit subjects by git-cliff;
 see CONTRIBUTING.md for the commit format.
 
+## [1.9.6] - 2026-12-09
+
+### Breaking changes
+
+- **evolving_hockey**: Match chicken_nhl's teammate blocks and eh_ids
+  - teammate_block and teammate_block_adj in prep_pbp, and teammate_block and opp_teammate_block in prep_stats, prep_oi and prep_team_stats, count the two other block wordings. eh_id is MATT.MURRAY2 for the Matt Murray whose jersey ends in 32 and RYAN.JOHNSON2 for Ryan Johnson from 2023-24 on.
+- **chicken_nhl**: Handle players off the API roster and teamless events
+  - api_id in shifts is nullable. In the play_by_play *_api_id lineup strings, a player with no API id is an empty item instead of failing the game. event_team and opp_team are null for a team event with no team, where they were the home and away teams.
+
+### Added
+
+- **api**: Accept start years for season in ChickenStats downloads
+- **chicken_nhl**: Add Season.refresh to download schedules again
+
+### Fixed
+
+- **chicken_nhl**: Refuse a damaged save in Scraper.load
+- **chicken_nhl**: Refetch ESPN coordinates a Scraper game missed
+
+### Documentation
+
+- **chicken_nhl**: Describe Game's metadata and Season's caching
+
 ## [1.9.5] - 2026-11-29
 
 ### Added
