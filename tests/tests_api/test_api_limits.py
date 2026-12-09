@@ -172,13 +172,16 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
     "read_changes": {"season", "sessions", "game_id", "event_team", "period"},
     "read_games": {"season", "sessions", "team"},
     "read_players": {"name", "api_id", "eh_id"},
-    "read_pbp_game_ids": {"season", "sessions"},
-    "read_pbp_play_ids": {"season", "sessions", "game_id"},
-    "read_stats_game_ids": {"season", "sessions"},
-    "read_team_stats_game_ids": {"season", "sessions"},
-    "read_lines_game_ids": {"season", "sessions"},
-    "read_roster_game_ids": set(),
+    "read_pbp_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_pbp_play_ids": {"season", "sessions", "game_id", "with_total", "after"},
+    "read_stats_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_team_stats_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_lines_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_roster_game_ids": {"with_total", "after"},
 }
+
+# The ID routes take with_total and after from chickenstats-api 0.3.7 on
+_SDK_VERSION = tuple(int(part) for part in chickenstats_api.__version__.split(".")[:3])
 
 
 # -----------------------------------------------------------------------------
@@ -211,6 +214,8 @@ class TestSdkFieldConstraints:
     @pytest.mark.parametrize("api_cls, method_name, our_limit", _LIMIT_CASES)
     def test_kwarg_names_in_sdk_signature(self, api_cls, method_name, our_limit):
         """Every kwarg api.py passes must be a valid SDK parameter name."""
+        if method_name.endswith("_ids") and _SDK_VERSION < (0, 3, 7):
+            pytest.skip("needs chickenstats-api 0.3.7")
         sdk_params = _sdk_params(api_cls, method_name)
         unknown = _WRAPPER_KWARGS[method_name] - sdk_params
         assert not unknown, (
