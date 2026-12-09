@@ -3,12 +3,15 @@
 These read the query string as it goes out and parse real response bodies, which mocked SDK methods cannot do.
 """
 
+import gzip
+import io
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import urllib3
 from chickenstats_api.exceptions import NotFoundException, UnauthorizedException
 
 from chickenstats.api._auth import Credentials, save_credentials
@@ -320,3 +323,58 @@ def test_a_refused_download_is_an_api_error_of_the_same_kind(client):
     assert isinstance(error, APIError) and isinstance(error, ChickenstatsError)
     assert (error.status, error.body, error.headers) == (404, '{"detail": "no such season"}', {"X-Request-Id": "abc"})
     assert error.__cause__ is refused
+
+
+# -----------------------------------------------------------------------------
+# Seasons and compression on the wire
+# -----------------------------------------------------------------------------
+
+
+def test_a_start_year_is_its_season_on_the_wire(client):
+    cs, pool = client([_page([1], 1, 0, False)])
+
+    cs.download_pbp(season=[2023, 20242025], disable_progress_bar=True)
+
+    assert pool.queries[0]["season"] == ["20232024", "20242025"]
+
+
+class HeaderPool(FakePool):
+    """A FakePool that keeps the headers of each request."""
+
+    def __init__(self, responses):
+        super().__init__(responses)
+        self.headers: list[dict] = []
+
+    def request(self, method, url, **kwargs):
+        self.headers.append(kwargs.get("headers") or {})
+        return super().request(method, url, **kwargs)
+
+
+def test_every_request_asks_for_gzip(client):
+    cs, _ = client([])
+    pool = HeaderPool([_cursor_page([1], True), _cursor_page([2], False), (200, [1])])
+    cs.user.api_client.rest_client.pool_manager = pool
+
+    cs.download_pbp(disable_progress_bar=True)
+    cs.check_roster_game_ids()
+
+    assert len(pool.headers) == 3
+    assert all(headers["Accept-Encoding"] == "gzip" for headers in pool.headers)
+
+
+def test_a_gzip_body_is_decoded(client):
+    status, body = _page([1, 2], 2, 0, False)
+    response = urllib3.HTTPResponse(
+        body=io.BytesIO(gzip.compress(json.dumps(body).encode())),
+        headers={"Content-Type": "application/json", "Content-Encoding": "gzip"},
+        status=status,
+        preload_content=False,
+    )
+    cs, _ = client([])
+    pool = MagicMock()
+    pool.request.return_value = response
+    cs.user.api_client.rest_client.pool_manager = pool
+
+    pbp = cs.download_pbp(disable_progress_bar=True)
+
+    assert pbp["id"].to_list() == [1, 2]

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import requests
 
+from chickenstats.chicken_nhl import _espn
 from chickenstats.chicken_nhl._espn import (
     espn_coordinates,
     fetch_espn_summary,
@@ -18,6 +19,14 @@ from chickenstats.utilities import ChickenSession
 MOCK_DIR = Path(__file__).parent / "mock_data" / "espn"
 BUFFALO_ID = "271121002"
 FINAL_ID = "280602005"
+
+
+@pytest.fixture(autouse=True)
+def _no_cached_scoreboards():
+    """Each test reads its own scoreboard, since a scoreboard that was read is cached by date."""
+    _espn._SCOREBOARDS.clear()
+    yield
+    _espn._SCOREBOARDS.clear()
 
 
 def load(name: str) -> dict:

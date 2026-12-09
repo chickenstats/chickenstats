@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 import polars as pl
 import polars.selectors as cs
 
+from chickenstats.chicken_nhl._agg_constants import TEAMMATE_BLOCK_PATTERN
 from chickenstats.chicken_nhl._docstrings import shared_doc
 from chickenstats.chicken_nhl._game_utils import FENWICK_EVENTS, OPPOSING_PLAYER_2_EVENTS
 from chickenstats.evolving_hockey import _weights
@@ -267,9 +268,10 @@ def _munge_pbp(raw_pbp: pl.DataFrame) -> pl.DataFrame:
         pl.when(is_shootout).then(pl.col("clock_time").fill_null("0:00")).otherwise("clock_time").alias("clock_time")
     )
 
-    # A blocked attempt that hit a teammate is still a blocked attempt, and has no blocker to credit
+    # A blocked attempt that hit a teammate or the referee is still a blocked attempt, and has no blocker to credit.
+    # The exports keep the NHL report's wording, so the three wordings chicken_nhl matches apply here too.
     teammate_block_expr = (
-        ((pl.col("event_type") == "BLOCK") & pl.col("event_description").str.contains("(?i)BLOCKED BY TEAMMATE"))
+        ((pl.col("event_type") == "BLOCK") & pl.col("event_description").str.contains(f"(?i){TEAMMATE_BLOCK_PATTERN}"))
         .fill_null(False)
         .cast(pl.Int8)
         .alias("teammate_block")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast, overload
 
@@ -61,6 +62,8 @@ from chickenstats.chicken_nhl._game_utils import OPPOSING_PLAYER_2_EVENTS, prepa
 from chickenstats.chicken_nhl._validation_utils import validate_dataframe
 from chickenstats.exceptions import InvalidInputError
 
+logger = logging.getLogger(__name__)
+
 
 def _cast_api_id_columns(df: pl.DataFrame) -> pl.DataFrame:
     """Cast any Float64 ``*_api_id`` columns to Int64, filling NaN with null first.
@@ -74,6 +77,19 @@ def _cast_api_id_columns(df: pl.DataFrame) -> pl.DataFrame:
     if float_cols:
         df = df.with_columns([pl.col(c).fill_nan(None).cast(pl.Int64) for c in float_cols])
     return df
+
+
+def _log_missing_api_ids(missing: pl.DataFrame, caller: str) -> None:
+    """Log, by game, the players ``caller`` leaves out because they have no NHL API id.
+
+    Player stats are keyed by API id, so a player missing from the NHL API roster gets no row
+    rather than one with a null key. ``missing`` has ``game_id`` and ``player`` columns.
+    """
+    if missing.is_empty():
+        return
+    by_game = missing.group_by("game_id").agg(pl.col("player").unique().sort()).sort("game_id")
+    for game_id, players in by_game.iter_rows():
+        logger.warning("Game %s: %s leaves out %s, who has no NHL API id", game_id, caller, ", ".join(players))
 
 
 def _add_unblocked_corsi_adj(df: pl.DataFrame) -> pl.DataFrame:
@@ -270,13 +286,15 @@ def _prepare_pbp(df: pl.DataFrame, level: str) -> tuple[pl.DataFrame, dict[str, 
     df = prepare_xg(df)
     uncovered_xg = _uncovered_xg_seasons(df)
 
-    # A faceoff with no winner still counts ice time for both sides, so sum it from the home side
+    # An event with no team, such as a faceoff with no winner, counts for neither team but still counts
+    # ice time for both sides, so its stats are zeroed and its time is summed from the home side
     if {"home_team", "away_team"} <= set(df.columns):
-        no_winner = (pl.col("fac") == 1) & pl.col("event_team").is_null()
+        no_team = pl.col("event_team").is_null()
+        stat_cols = [c for c in dict.fromkeys([*ON_ICE_FOR, *ON_ICE_AGAINST]) if c in df.columns]
         df = df.with_columns(
-            *[pl.when(no_winner).then(0).otherwise(pl.col(c)).alias(c) for c in ("fac", "ozf", "nzf", "dzf")],
-            event_team=pl.when(no_winner).then(pl.col("home_team")).otherwise(pl.col("event_team")),
-            opp_team=pl.when(no_winner).then(pl.col("away_team")).otherwise(pl.col("opp_team")),
+            *[pl.when(no_team).then(0).otherwise(pl.col(c)).cast(df.schema[c]).alias(c) for c in stat_cols],
+            event_team=pl.when(no_team).then(pl.col("home_team")).otherwise(pl.col("event_team")),
+            opp_team=pl.when(no_team).then(pl.col("away_team")).otherwise(pl.col("opp_team")),
         )
 
     return _add_unblocked_corsi_adj(df), uncovered_xg
@@ -710,6 +728,10 @@ def _ind_rows(
 
     ind_stats = ind_stats.remove(pl.all_horizontal(pl.col(stats) == 0))
 
+    no_api_id = pl.col("api_id").is_null() & pl.col("player").is_not_null()
+    _log_missing_api_ids(ind_stats.filter(no_api_id).select("game_id", "player"), "prep_ind")
+    ind_stats = ind_stats.remove(no_api_id)
+
     return _GameRows(
         _schema_columns(ind_stats, ind_stats_pandera_polars),
         _level_keys(merge_list, level, ensure_team=opposition),
@@ -785,16 +807,30 @@ def _on_ice_exprs() -> dict[str, pl.Expr]:
 def _normalize_lineup_cols(df: pl.DataFrame, cols: list[str]) -> pl.DataFrame:
     """Split comma-space String lineup columns, as the scraper writes them, into List[String].
 
-    Columns missing from ``df``, and columns already List-typed, are left alone.
+    Columns missing from ``df``, and columns already List-typed, are left alone. The scraper writes
+    a player with no NHL API id as an empty item, which becomes null in an ``_api_id`` list.
 
     Parameters:
         df (pl.DataFrame): Play-by-play DataFrame.
         cols (list[str]): Candidate lineup column names to normalize.
     """
     str_cols = [c for c in cols if c in df.columns and df.schema[c] == pl.String]
-    if str_cols:
-        df = df.with_columns([pl.col(c).str.split(", ") for c in str_cols])
-    return df
+    if not str_cols:
+        return df
+
+    # Only a column with an empty item pays for the per-item pass
+    api_id_cols = [c for c in str_cols if c.endswith("_api_id")]
+    has_empty = (
+        df.select(pl.col(c).str.contains(r"(?:^|, )(?:,|$)").any() for c in api_id_cols).row(0) if api_id_cols else ()
+    )
+    with_empty = {c for c, flag in zip(api_id_cols, has_empty, strict=True) if flag}
+
+    return df.with_columns(
+        pl.col(c).str.split(", ").list.eval(pl.when(pl.element() != "").then(pl.element()))
+        if c in with_empty
+        else pl.col(c).str.split(", ")
+        for c in str_cols
+    )
 
 
 @overload
@@ -988,6 +1024,21 @@ def _oi_rows(
     # Lazy, so each slot reads only its own columns
     joined = _cast_api_id_columns(_with_slots(df, df_ext)).lazy()
     joined_columns = joined.collect_schema().names()
+
+    # The slots below drop a player with no API id
+    named_slots = [
+        slot
+        for slot in (f"{prefix}_{i}" for prefix in ("event_on", "opp_on") for i in range(1, 8))
+        if slot in joined_columns and f"{slot}_api_id" in joined_columns
+    ]
+    if named_slots:
+        missing = pl.concat(
+            joined.filter(pl.col(slot).is_not_null() & pl.col(f"{slot}_api_id").is_null()).select(
+                "game_id", player=pl.col(slot)
+            )
+            for slot in named_slots
+        )
+        _log_missing_api_ids(missing.collect(engine=COLLECT_ENGINE), "prep_oi")
 
     group_keys = [
         "season",
@@ -1948,6 +1999,19 @@ def prep_stints(df: DataFrameT, *, min_skaters: int = 3, backend: str | None = N
 
     df = prepare_xg(df)
     df = _normalize_lineup_cols(df, STINT_LINEUP_COLS)
+
+    # A stint is a set of API ids, so an event with a player who has none would get the wrong lineup
+    no_api_id = pl.any_horizontal(
+        pl.col(col).list.eval(pl.element().is_null().any()).list.first().fill_null(False)
+        for col in ("home_on_api_id", "away_on_api_id")
+    )
+    games_missing = df.filter(no_api_id).get_column("game_id").unique().sort().to_list()
+    if games_missing:
+        logger.warning(
+            "prep_stints leaves out events with an on-ice player who has no NHL API id, in games %s",
+            ", ".join(str(game_id) for game_id in games_missing),
+        )
+        df = df.remove(no_api_id)
 
     df = df.join(_build_b2b_lookup(df), on="game_id", how="left")
 

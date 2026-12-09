@@ -117,7 +117,9 @@ def calculate_score_adjustment(play: dict) -> dict:
     else:
         event_team, strength_state = play["event_team"], play["strength_state"]
 
-    key = (strength_state, event_team == play["home_team"], max(-3, min(3, play["home_score_diff"])))
+    # An event with no team has no side to weight it from, so it is left unadjusted
+    is_home = None if event_team is None else event_team == play["home_team"]
+    key = (strength_state, is_home, max(-3, min(3, play["home_score_diff"])))
     weights = score_adjustment_weights().get(key, (1,) * len(_WEIGHT_SOURCES))
 
     for column, weight in zip(_WEIGHT_SOURCES, weights, strict=True):
@@ -496,6 +498,9 @@ def aggregate_players(players: list) -> dict:
     ``api_ids``, and ``positions`` arrays. Every player is added to ``"ALL"``
     and to their specific positional bucket (forwards map to ``"F"``; players
     with unrecognized positions are added to ``"ALL"`` only).
+
+    A player with no NHL API id keeps ``None`` in ``api_ids``, so the arrays stay
+    aligned by player, and sorts after the players who have one.
     """
     agg: dict[str, dict[str, int | list]] = {
         bucket: {"count": 0, **{key: [] for key in _AGG_KEYS}} for bucket in ("ALL", "F", "D", "G")
@@ -503,7 +508,8 @@ def aggregate_players(players: list) -> dict:
 
     for p in players:
         pos = p.get("position")
-        values = (p.get("team_jersey"), p.get("player_name"), p.get("eh_id"), str(p.get("api_id")), pos)
+        api_id = None if p.get("api_id") is None else str(p["api_id"])
+        values = (p.get("team_jersey"), p.get("player_name"), p.get("eh_id"), api_id, pos)
         bucket = _POSITION_BUCKETS.get(pos)
 
         # Always add to ALL, plus the specific positional bucket
@@ -514,12 +520,11 @@ def aggregate_players(players: list) -> dict:
             for key, value in zip(_AGG_KEYS, values, strict=True):
                 cast(list, agg[b][key]).append(value)
 
-    def by_api_id(api_id: str) -> tuple[int, int]:
-        # A player with no API ID is stored as "None" and sorts last
-        return (0, int(api_id)) if api_id.isdigit() else (1, 0)
+    def by_api_id(api_id: str | None) -> tuple[int, int]:
+        return (0, int(api_id)) if api_id is not None and api_id.isdigit() else (1, 0)
 
     for bucket_name, bucket in agg.items():
-        api_ids: list[str] = cast(list, bucket["api_ids"])
+        api_ids: list[str | None] = cast(list, bucket["api_ids"])
         if api_ids:
             positions: list[str] = cast(list, bucket["positions"])
             if bucket_name == "ALL":

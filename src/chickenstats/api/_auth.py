@@ -83,6 +83,8 @@ def build_api_client(host: str, proxy: str | None = None, ca_bundle: str | None 
 
     api_client = chickenstats_api.ApiClient(configuration)
     api_client.user_agent = _default_user_agent()
+    # urllib3 asks for no compression unless told to, and decodes a gzip body when it reads it
+    api_client.set_default_header("Accept-Encoding", "gzip")
     return api_client
 
 

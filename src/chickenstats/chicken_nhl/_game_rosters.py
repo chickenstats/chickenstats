@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from functools import cached_property
 
 
@@ -9,6 +10,8 @@ from chickenstats.chicken_nhl.validation_polars import rosters_polars_schema
 from chickenstats.utilities.types import FrameT
 from chickenstats.chicken_nhl._docstrings import _GAME_ROSTERS_DF_DOC, _GAME_ROSTERS_DOC, shared_doc
 from chickenstats.chicken_nhl._game_core import _GameBase
+
+logger = logging.getLogger(__name__)
 
 
 class _GameRostersMixin(_GameBase[FrameT]):
@@ -61,10 +64,16 @@ class _GameRostersMixin(_GameBase[FrameT]):
             if (html_player["team_jersey"], html_player.get("eh_id")) in api_players:
                 continue
             if html_player.get("status") == "SCRATCH" or html_player["team_jersey"] not in api_jerseys:
-                new_player = html_player.copy()
-                new_player["api_id"] = None
-                new_player["headshot_url"] = None
-                combined_roster.append(rosters_fixes(self.game_id, new_player))
+                new_player = rosters_fixes(self.game_id, {**html_player, "api_id": None, "headshot_url": None})
+                # A dressed player with no API id is left out of the stats keyed by it
+                if new_player.get("api_id") is None and new_player.get("status") == "ACTIVE":
+                    logger.warning(
+                        "Game %s: %s (%s) is not on the NHL API roster, so their API id is null",
+                        self.game_id,
+                        new_player.get("player_name"),
+                        new_player["team_jersey"],
+                    )
+                combined_roster.append(new_player)
 
         return combined_roster
 

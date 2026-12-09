@@ -6,7 +6,8 @@ including the idea of matching tied events on the player, comes from the Evolvin
 (``sc.scrape_events_ESPN`` and ``sc.join_coordinates_ESPN``), which is GPL-3 like chickenstats.
 
 These are undocumented ESPN endpoints that can change without notice, so every function here returns nothing
-instead of raising: a game without coordinates is still a game.
+instead of raising: a game without coordinates is still a game. A request that failed is reported as a miss,
+though, so a Scraper keeps the game provisional and fetches it again instead of losing its coordinates for good.
 
 Coordinates are passed on as ESPN gives them. Evolving-Hockey's 2007-09 rescale is left out because it moves
 shots away from the distances in the NHL's own reports, by up to two feet depending on the end of the rink.
@@ -15,7 +16,7 @@ shots away from the distances in the NHL's own reports, by up to two feet depend
 import logging
 import time
 from collections import defaultdict
-from typing import Any
+from typing import Any, NamedTuple
 
 from requests import RequestException
 from unidecode import unidecode
@@ -56,20 +57,42 @@ _FAILURES = (RequestException, ValueError, KeyError, TypeError, AttributeError)
 # Pause between a game's two ESPN requests
 _REQUEST_GAP = 0.5
 
+# ESPN's game IDs by date, then by home and away team, so each date's scoreboard is requested once. Only dates
+# before 2010-11 are looked up, so it holds a few hundred dates at most
+_SCOREBOARDS: dict[str, dict[tuple[str, str], str]] = {}
 
-def _get_json(session: ChickenSession, url: str, params: dict) -> dict | None:
-    """Return an ESPN response as a dict, or ``None`` for any failure."""
+
+class EspnFetch(NamedTuple):
+    """What ESPN returned for one game.
+
+    Attributes:
+        summary: ESPN's summary of the game, plays included, or ``None`` if ESPN has none or it could not be read.
+        missed: Whether a request failed in a way a later try can fix, such as a timeout or a server error.
+    """
+
+    summary: dict | None
+    missed: bool
+
+
+def _fetch_json(session: ChickenSession, url: str, params: dict) -> tuple[dict | None, bool]:
+    """Return an ESPN response as a dict, or ``None`` for any failure, and whether a later try could succeed."""
     try:
         response = session.get(url, params=params)
         if response.status_code != 200:
             logger.debug("ESPN returned %s for %s %s", response.status_code, url, params)
-            return None
+            # A 404 means ESPN does not have it, which a later try does not change
+            return None, response.status_code != 404
         data = response.json()
     except (RequestException, ValueError) as exc:
         logger.debug("ESPN request failed for %s %s: %s", url, params, exc)
-        return None
+        return None, True
 
-    return data if isinstance(data, dict) else None
+    return (data, False) if isinstance(data, dict) else (None, False)
+
+
+def _get_json(session: ChickenSession, url: str, params: dict) -> dict | None:
+    """Return an ESPN response as a dict, or ``None`` for any failure."""
+    return _fetch_json(session, url, params)[0]
 
 
 def _team_code(abbreviation: str) -> str:
@@ -93,18 +116,63 @@ def find_espn_id(game_date: str, home_team: str, away_team: str, session: Chicke
         away_team: The away team's code, as a Game has it.
         session: The session to send the request with.
     """
-    scoreboard = _get_json(session, _SCOREBOARD_URL, {"dates": game_date.replace("-", "")})
-    if scoreboard is None:
-        return None
+    games, _ = _scoreboard(game_date, session)
+    return (games or {}).get((_team_code(home_team), _team_code(away_team)))
 
-    teams = {"home": _team_code(home_team), "away": _team_code(away_team)}
+
+def _scoreboard(game_date: str, session: ChickenSession) -> tuple[dict[tuple[str, str], str] | None, bool]:
+    """ESPN's game IDs on a date by home and away team, or ``None`` and whether a later try could succeed.
+
+    A scoreboard that was read is cached by date, so each date is requested once. A failed one is not.
+    """
+    cached = _SCOREBOARDS.get(game_date)
+    if cached is not None:
+        return cached, False
+
+    scoreboard, missed = _fetch_json(session, _SCOREBOARD_URL, {"dates": game_date.replace("-", "")})
+    if scoreboard is None:
+        return None, missed
+
+    games = {}
     for event in scoreboard.get("events") or []:
         for competition in event.get("competitions") or []:
             sides = {x.get("homeAway"): _team_code(x["team"].get("abbreviation")) for x in _competitors(competition)}
-            if sides == teams:
-                return event.get("id")
+            if "home" in sides and "away" in sides:
+                games[(sides["home"], sides["away"])] = event.get("id")
 
-    return None
+    # Every date asked about had games, so an empty scoreboard is not kept
+    if games:
+        _SCOREBOARDS[game_date] = games
+    return games, False
+
+
+def fetch_espn_game(game_date: str, home_team: str, away_team: str, session: ChickenSession) -> EspnFetch:
+    """Download ESPN's summary of one game, finding its ESPN ID from the scoreboard for its date.
+
+    This never raises. It makes up to two requests, the scoreboard's only if its date is not cached yet, and
+    parses nothing beyond the scoreboard, so it can run beside a game's other downloads.
+
+    Parameters:
+        game_date: The date of the game as ``YYYY-MM-DD``.
+        home_team: The home team's code, as a Game has it.
+        away_team: The away team's code, as a Game has it.
+        session: The session to send the requests with.
+    """
+    try:
+        requested = game_date not in _SCOREBOARDS
+        games, missed = _scoreboard(game_date, session)
+        espn_id = (games or {}).get((_team_code(home_team), _team_code(away_team)))
+        if espn_id is None:
+            return EspnFetch(None, missed)
+
+        if requested:
+            time.sleep(_REQUEST_GAP)
+        summary, missed = _fetch_json(session, _SUMMARY_URL, {"event": espn_id})
+        return EspnFetch(summary, missed)
+    except _FAILURES as exc:
+        # ESPN's format is undocumented, and a format a later try still cannot read is not a miss
+        logger.debug("ESPN download failed for %s %s at %s: %s", game_date, away_team, home_team, exc)
+        return EspnFetch(None, False)
 
 
 def fetch_espn_summary(espn_id: str, session: ChickenSession) -> dict | None:
@@ -230,11 +298,18 @@ def match_coordinates(html_events: list[dict], plays: list[dict]) -> dict[int, d
 
 
 def espn_coordinates(
-    game_date: str, home_team: str, away_team: str, html_events: list[dict], session: ChickenSession
+    game_date: str,
+    home_team: str,
+    away_team: str,
+    html_events: list[dict],
+    session: ChickenSession,
+    *,
+    fetched: EspnFetch | None = None,
 ) -> dict[int, dict]:
     """Coordinates by HTML ``event_idx`` for one game, or an empty dict if ESPN has none or cannot be read.
 
-    This makes two ESPN requests, and is what the rest of the package should call.
+    This makes up to two ESPN requests, none when ``fetched`` is given, and is what the rest of the package
+    should call.
 
     Parameters:
         game_date: The date of the game as ``YYYY-MM-DD``.
@@ -242,18 +317,15 @@ def espn_coordinates(
         away_team: The away team's code, as a Game has it.
         html_events: Events from ``Game.html_events``.
         session: The session to send the requests with.
+        fetched: What ``fetch_espn_game`` already downloaded for the game, if it ran.
     """
     try:
-        espn_id = find_espn_id(game_date, home_team, away_team, session)
-        if espn_id is None:
+        if fetched is None:
+            fetched = fetch_espn_game(game_date, home_team, away_team, session)
+        if fetched.summary is None:
             return {}
 
-        time.sleep(_REQUEST_GAP)
-        summary = fetch_espn_summary(espn_id, session)
-        if summary is None:
-            return {}
-
-        return match_coordinates(html_events, normalize_plays(summary))
+        return match_coordinates(html_events, normalize_plays(fetched.summary))
     except _FAILURES as exc:
         # ESPN's format is undocumented
         logger.debug("ESPN coordinates failed for %s %s at %s: %s", game_date, away_team, home_team, exc)

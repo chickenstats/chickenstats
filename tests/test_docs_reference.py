@@ -1,4 +1,4 @@
-"""Every public name in chicken_nhl, rapm and viz has an entry in the docs reference.
+"""Every public name in chicken_nhl, rapm, viz and api has an entry in the docs reference.
 
 A name is documented when a ``:::`` directive in docs/reference names it, lists it under
 ``members:``, or documents the whole module it is defined in. The source is read with ``ast``
@@ -110,7 +110,7 @@ def documented_paths() -> set[str]:
 def expected_names() -> list[tuple[str, set[str]]]:
     """Return each public name with the dotted paths a directive can use for it."""
     expected = []
-    for module in ("chickenstats.chicken_nhl", "chickenstats.chicken_nhl.viz"):
+    for module in ("chickenstats.chicken_nhl", "chickenstats.chicken_nhl.viz", "chickenstats.api"):
         sources = import_sources(module)
         for name in public_names(module):
             expected.append((f"{module}.{name}", {f"{module}.{name}", sources.get(name, "")}))

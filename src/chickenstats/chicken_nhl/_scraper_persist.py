@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import warnings
 from collections.abc import Callable
 from pathlib import Path
@@ -27,10 +28,13 @@ if TYPE_CHECKING:
 
     from chickenstats.utilities.utilities import ChickenSession
 
-# Bump when a saved frame's columns or types change
+# Bump when a saved frame's columns or types change; test_scraper_persist_integrity.py holds the schema hash
 SAVE_FORMAT = 7
 
 _META_FILE = "_meta.json"
+
+# Parquet files are written here first, so a save that stops partway leaves the earlier save loadable
+_STAGING_DIR = ".saving"
 
 
 def _split_by_game(frame: pl.DataFrame) -> dict[int, pl.DataFrame]:
@@ -53,8 +57,10 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
     def save(self, path: str | Path | None = None) -> Path:
         """Save all currently-scraped raw data to disk as parquet files.
 
-        Writes one parquet file per data type, then ``_meta.json``, which records each game's types, whether
-        it was final, and its failures. A save replaces an earlier one in the same directory.
+        Writes one parquet file per data type, then ``_meta.json``, which records each game's types and row
+        counts, whether it was final, and its failures. A save replaces an earlier one in the same directory.
+        The parquet files are written to a staging directory first, so a save that fails while writing them
+        leaves the earlier save as it was.
 
         Parameters:
             path (str | Path | None):
@@ -72,46 +78,60 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
         """
         target = Path(path) if path is not None else data_directory()
         target.mkdir(parents=True, exist_ok=True)
+        staging = target / _STAGING_DIR
+        shutil.rmtree(staging, ignore_errors=True)
+        staging.mkdir()
 
-        types: dict[str, list[int]] = {}
-        for key, spec in _SCRAPE_REGISTRY.items():
-            stored: dict[int, pl.DataFrame] = getattr(self, spec.attr)
-            if stored:
-                _replace_file(target / f"{key}.parquet", self._concat_stored(stored, spec.schema).write_parquet)
-                types[key] = [game_id for game_id in self.game_ids if game_id in stored]
+        try:
+            types: dict[str, list[int]] = {}
+            rows: dict[str, dict[str, int]] = {}
+            for key, spec in _SCRAPE_REGISTRY.items():
+                stored: dict[int, pl.DataFrame] = getattr(self, spec.attr)
+                if stored:
+                    self._concat_stored(stored, spec.schema).write_parquet(staging / f"{key}.parquet")
+                    types[key] = [game_id for game_id in self.game_ids if game_id in stored]
+                    rows[key] = {str(game_id): stored[game_id].height for game_id in types[key]}
 
-        # A game is OFF only once every type is
-        states = {
-            str(game_id): state
-            for game_id, state in self._game_states.items()
-            if state != FINAL_STATE or self._fetched_final(game_id)
-        }
-        meta = {
-            "format": SAVE_FORMAT,
-            "version": __version__,
-            "backend": self._backend,
-            "game_ids": list(self.game_ids),
-            "types": types,
-            "states": states,
-            "failed": {str(game_id): sorted(failed) for game_id, failed in self._failed_types.items() if failed},
-            "reasons": {str(game_id): reason for game_id, reason in self._failure_reasons.items()},
-        }
-        # Written last, so a partial save loads the earlier one
-        _replace_file(target / _META_FILE, lambda file: file.write_text(json.dumps(meta, indent=2)))
+            # A game is OFF only once every type is
+            states = {
+                str(game_id): state
+                for game_id, state in self._game_states.items()
+                if state != FINAL_STATE or self._fetched_final(game_id)
+            }
+            meta = {
+                "format": SAVE_FORMAT,
+                "version": __version__,
+                "backend": self._backend,
+                "game_ids": list(self.game_ids),
+                "types": types,
+                "rows": rows,
+                "states": states,
+                "failed": {str(game_id): sorted(failed) for game_id, failed in self._failed_types.items() if failed},
+                "reasons": {str(game_id): reason for game_id, reason in self._failure_reasons.items()},
+            }
+
+            # Every file is written, so the earlier save stops being loadable only while they are moved in
+            (target / _META_FILE).unlink(missing_ok=True)
+            for key in types:
+                os.replace(staging / f"{key}.parquet", target / f"{key}.parquet")
+            _replace_file(target / _META_FILE, lambda file: file.write_text(json.dumps(meta, indent=2)))
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
 
         return target
 
     def _apply_saved(self, path: Path, meta: dict) -> None:
         """Populate ``self`` with the frames, states and failures that ``save()`` wrote to path."""
         saved_ids = normalize_game_ids(meta["game_ids"]) if meta["game_ids"] else []
-        self.game_ids = list(dict.fromkeys([*saved_ids, *self.game_ids]))
 
-        for key, game_ids in meta["types"].items():
-            spec = _SCRAPE_REGISTRY[key]
-            by_game = _split_by_game(pl.read_parquet(path / f"{key}.parquet"))
-            stored: dict[int, pl.DataFrame] = getattr(self, spec.attr)
-            for game_id in game_ids:
-                stored[game_id] = by_game.get(game_id, pl.DataFrame(schema=spec.schema))
+        # Read and check every type before changing self
+        loaded = {
+            key: self._read_saved(path, key, game_ids, meta.get("rows")) for key, game_ids in meta["types"].items()
+        }
+
+        self.game_ids = list(dict.fromkeys([*saved_ids, *self.game_ids]))
+        for key, frames in loaded.items():
+            getattr(self, _SCRAPE_REGISTRY[key].attr).update(frames)
 
         # No recorded state means fetch it again
         for key, state in meta["states"].items():
@@ -130,6 +150,65 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
                 self._failure_reasons[game_id] = reason
 
         self._stale.update(self.provisional_games)
+
+    @staticmethod
+    def _read_saved(
+        path: Path, key: str, game_ids: list[int], rows: dict[str, dict[str, int]] | None
+    ) -> dict[int, pl.DataFrame]:
+        """One saved type's frames by game, checked against its schema and the row counts the save recorded.
+
+        Saves written before row counts were recorded load a game with no rows as an empty frame, since a
+        game can be stored with no rows.
+
+        Raises:
+            SaveFormatError: If the file is missing, its columns or types are not the type's schema, or a game
+                does not have the rows the save recorded for it.
+        """
+        spec = _SCRAPE_REGISTRY.get(key)
+        file = path / f"{key}.parquet"
+
+        def refuse(problem: str) -> SaveFormatError:
+            return SaveFormatError(
+                f"The data in {path} cannot be read: {problem}. The save was written by another version of "
+                "chickenstats or did not finish. Scrape those games again.",
+                path=path,
+            )
+
+        if spec is None:
+            raise refuse(f"it holds an unknown data type, {key}")
+        if not file.exists():
+            raise refuse(f"{file.name} is missing")
+
+        frame = pl.read_parquet(file)
+        expected = pl.Schema(spec.schema)
+        if list(frame.schema.items()) != list(expected.items()):
+            missing = [name for name in expected if name not in frame.schema]
+            extra = [name for name in frame.schema if name not in expected]
+            detail = "; ".join(
+                part
+                for part in (
+                    f"missing {', '.join(missing)}" if missing else "",
+                    f"unexpected {', '.join(extra)}" if extra else "",
+                )
+                if part
+            )
+            raise refuse(
+                f"{file.name} does not have the columns this version expects ({detail or 'types or order differ'})"
+            )
+
+        by_game = _split_by_game(frame)
+        recorded = rows.get(key, {}) if rows is not None else None
+        frames = {}
+        for game_id in game_ids:
+            game_rows = by_game.get(game_id, pl.DataFrame(schema=spec.schema))
+            expected_rows = recorded.get(str(game_id)) if recorded is not None else None
+            if recorded is not None and game_rows.height != expected_rows:
+                raise refuse(
+                    f"{file.name} has {game_rows.height} rows for game {game_id}, not the {expected_rows} saved"
+                )
+            frames[game_id] = game_rows
+
+        return frames
 
     @classmethod
     def load(
@@ -170,7 +249,9 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
 
         Raises:
             FileNotFoundError: If path holds no save.
-            SaveFormatError: If the save was written in another format, such as by chickenstats before 1.9.0.
+            SaveFormatError: If the save was written in another format, such as by chickenstats before 1.9.0, a
+                saved file does not have the columns and types this version writes, or a saved game is missing
+                rows, as when a save did not finish.
 
         Warns:
             UserWarning: If another version of chickenstats wrote the save, since a later release can change

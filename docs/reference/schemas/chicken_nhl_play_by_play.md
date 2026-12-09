@@ -22,8 +22,8 @@ Returned by `Scraper.play_by_play`, `Game.play_by_play_df`. See [Output schemas]
 | 9 | `period_seconds` | `Int64` | no | seconds | Time elapsed in the period, in seconds, e.g., 1178 |
 | 10 | `game_seconds` | `Int64` | no | seconds | Time elapsed in the game, in seconds, e.g., 3578 |
 | 11 | `strength_state` | `String` | no |  | Strength state, e.g., 5vE |
-| 12 | `event_team` | `String` | yes |  | Team that performed the action for the event, None for a faceoff with no winner, e.g., NSH |
-| 13 | `opp_team` | `String` | yes |  | Opposing team, None for a faceoff with no winner, e.g., CHI |
+| 12 | `event_team` | `String` | yes |  | Team that performed the action for the event, None for a team event the report gives no team, such as a faceoff with no winner. An event of neither team, such as a stoppage, has the home team, e.g., NSH |
+| 13 | `opp_team` | `String` | yes |  | Opposing team, None for a team event the report gives no team, such as a faceoff with no winner, e.g., CHI |
 | 14 | `event` | `String` | no |  | Type of event that occurred, e.g., GOAL |
 | 15 | `description` | `String` | yes |  | Description of the event, e.g., NSH #35 RINNE(1), WRIST, DEF. ZONE, 185 FT. |
 | 16 | `zone` | `String` | yes |  | Zone where the event occurred, relative to the event team, e.g., DEF |
@@ -65,15 +65,15 @@ Returned by `Scraper.play_by_play`, `Game.play_by_play_df`. See [Output schemas]
 | 52 | `home_score_diff` | `Int64` | no |  | Home team's score differential, e.g., -2 |
 | 53 | `away_score` | `Int64` | no |  | Away team's score, e.g., 4 |
 | 54 | `away_score_diff` | `Int64` | no |  | Away team's score differential, e.g., 2 |
-| 55 | `is_home` | `Int64` | no |  | Whether event team is home, e.g., 0 |
-| 56 | `is_away` | `Int64` | no |  | Whether event is away, e.g., 1 |
+| 55 | `is_home` | `Int64` | no |  | Whether event team is home, 0 for an event with no team or of neither team, e.g., 0 |
+| 56 | `is_away` | `Int64` | no |  | Whether event team is away, 0 for an event with no team or of neither team, e.g., 1 |
 | 57 | `home_team` | `String` | no |  | Home team, e.g., CHI |
 | 58 | `away_team` | `String` | no |  | Away team, e.g., NSH |
 | 59 | `home_skaters` | `Int64` | no |  | Number of home team skaters on-ice (excl. goalies), e.g., 6 |
 | 60 | `away_skaters` | `Int64` | no |  | Number of away team skaters on-ice (excl. goalies), e.g., 5 |
 | 61 | `home_on` | `String` | yes |  | Name of home team's skaters on-ice (incl. goalies), e.g., DUNCAN KEITH, PATRICK KANE, JONATHAN TOEWS, ALEX DEBRINCAT, ERIK GUSTAFSSON, KIRBY DACH |
 | 62 | `home_on_eh_id` | `String` | yes |  | Evolving Hockey IDs of home team's skaters on-ice (incl. goalies), e.g., DUNCAN.KEITH, PATRICK.KANE, JONATHAN.TOEWS, ALEX.DEBRINCAT, ERIK.GUSTAFSSON2, KIRBY.DACH |
-| 63 | `home_on_api_id` | `String` | yes |  | NHL API IDs of home team's skaters on-ice (incl. goalies), e.g., 8470281, 8474141, 8473604, 8479337, 8476979, 8481523 |
+| 63 | `home_on_api_id` | `String` | yes |  | NHL API IDs of home team's skaters on-ice (incl. goalies), in the order of home_on, with an empty item for a player missing from the NHL API roster, e.g., 8470281, 8474141, 8473604, 8479337, 8476979, 8481523 |
 | 64 | `home_on_positions` | `String` | yes |  | Positions of home team's skaters on-ice (incl. goalies), e.g., D, R, C, R, D, C |
 | 65 | `away_on` | `String` | yes |  | Name of away team's skaters on-ice (incl. goalies), e.g., PEKKA RINNE, NICK BONINO, ROMAN JOSI, MATTIAS EKHOLM, CALLE JARNKROK, MIKAEL GRANLUND |
 | 66 | `away_on_eh_id` | `String` | yes |  | Evolving Hockey IDs of away team's skaters on-ice (incl. goalies), e.g., PEKKA.RINNE, NICK.BONINO, ROMAN.JOSI, MATTIAS.EKHOLM, CALLE.JARNKROK, MIKAEL.GRANLUND |

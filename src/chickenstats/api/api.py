@@ -30,7 +30,7 @@ from chickenstats.api._api_constants import (
     RETRY_STATUSES,
     STATS_MAX_LIMIT,
 )
-from chickenstats.api._api_utils import _to_int_list, _to_str_list
+from chickenstats.api._api_utils import _to_int_list, _to_season_list, _to_str_list
 from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsError, UnsupportedBackendError
 from chickenstats.utilities import ChickenProgress, ChickenProgressIndeterminate
 from chickenstats.utilities.enums import Backend
@@ -117,9 +117,6 @@ def _retry_wait(error: Exception, attempt: int) -> float:
         wait = 2**attempt
 
     return min(wait, MAX_RETRY_WAIT)
-
-
-# no cover: start
 
 
 class ChickenUser:
@@ -412,7 +409,7 @@ class ChickenStats(Generic[FrameT]):
         >>> access_token = api_instance.access_token
 
         You can then access various API endpoints, starting with play-by-play
-        >>> seasons = [2024]
+        >>> seasons = [2024]  # the 2024-25 season, the same as [20242025]
         >>> events = ["GOAL", "SHOT", "MISS"]
         >>> strengths = ["5v5"]
         >>> players = ["FILIP FORSBERG"]
@@ -712,7 +709,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.PlayByPlayApi(self.user.api_client)
 
             response = self._fetch_ids(
-                api_instance.read_pbp_game_ids, season=_to_int_list(season), sessions=_to_str_list(sessions)
+                api_instance.read_pbp_game_ids, season=_to_season_list(season), sessions=_to_str_list(sessions)
             )
 
             progress.update(
@@ -745,7 +742,7 @@ class ChickenStats(Generic[FrameT]):
 
             response = self._fetch_ids(
                 api_instance.read_pbp_play_ids,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
             )
@@ -776,7 +773,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -836,7 +833,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
                 event=_to_str_list(event),
@@ -875,7 +872,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.StatsApi(self.user.api_client)
 
             response = self._fetch_ids(
-                api_instance.read_stats_game_ids, season=_to_int_list(season), sessions=_to_str_list(sessions)
+                api_instance.read_stats_game_ids, season=_to_season_list(season), sessions=_to_str_list(sessions)
             )
 
             progress.update(
@@ -906,7 +903,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -969,7 +966,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
                 player=_to_str_list(player),
@@ -1010,7 +1007,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1062,7 +1059,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 player=_to_str_list(player),
                 api_id=_to_int_list(api_id),
@@ -1098,7 +1095,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1142,7 +1139,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
                 team=_to_str_list(team),
@@ -1173,7 +1170,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1213,7 +1210,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 team=_to_str_list(team),
                 opp_team=_to_str_list(opp_team),
@@ -1245,7 +1242,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.TeamStatsApi(self.user.api_client)
 
             response = self._fetch_ids(
-                api_instance.read_team_stats_game_ids, season=_to_int_list(season), sessions=_to_str_list(sessions)
+                api_instance.read_team_stats_game_ids, season=_to_season_list(season), sessions=_to_str_list(sessions)
             )
 
             progress.update(
@@ -1272,7 +1269,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.LinesApi(self.user.api_client)
 
             response = self._fetch_ids(
-                api_instance.read_lines_game_ids, season=_to_int_list(season), sessions=_to_str_list(sessions)
+                api_instance.read_lines_game_ids, season=_to_season_list(season), sessions=_to_str_list(sessions)
             )
 
             progress.update(
@@ -1300,7 +1297,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1348,7 +1345,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
                 team=_to_str_list(team),
@@ -1383,7 +1380,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1427,7 +1424,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 team=_to_str_list(team),
                 opp_team=_to_str_list(opp_team),
@@ -1458,7 +1455,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available.
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1498,7 +1495,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 api_id=_to_int_list(api_id),
                 player=_to_str_list(name),
@@ -1524,7 +1521,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available.
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1556,7 +1553,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
             )
@@ -1743,7 +1740,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available.
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1781,7 +1778,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
                 api_id=_to_int_list(api_id),
@@ -1812,7 +1809,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available.
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1848,7 +1845,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 game_id=_to_int_list(game_id),
                 event_team=_to_str_list(event_team),
@@ -1873,7 +1870,7 @@ class ChickenStats(Generic[FrameT]):
 
         Parameters:
             season (list[str | int] | None):
-                Seasons to download, as 8-digit IDs (e.g., 20232024).
+                Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available.
             sessions (list[str] | None):
                 Sessions (i.e., regular season or playoffs) to download.
@@ -1905,7 +1902,7 @@ class ChickenStats(Generic[FrameT]):
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
-                season=_to_int_list(season),
+                season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 team=_to_str_list(team),
             )
@@ -1972,6 +1969,3 @@ class ChickenStats(Generic[FrameT]):
             progress.update(progress_task, description="Downloaded players data", refresh=True)
 
         return df
-
-
-# no cover: stop

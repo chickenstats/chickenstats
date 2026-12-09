@@ -174,7 +174,12 @@ class _GamePBPMixin(_GameBase[FrameT]):
         if self.season >= FIRST_API_COORDS_SEASON:
             return {}
         return espn_coordinates(
-            self.game_date, self.home_team["abbrev"], self.away_team["abbrev"], self.html_events, self._requests_session
+            self.game_date,
+            self.home_team["abbrev"],
+            self.away_team["abbrev"],
+            self.html_events,
+            self._requests_session,
+            fetched=self._fetch_espn(),
         )
 
     def _merge_pbp_events(self, html_events: list, api_events: list, changes: list, rosters: list) -> list:
@@ -256,10 +261,13 @@ class _GamePBPMixin(_GameBase[FrameT]):
                 for player_lookup in ["player_1", "player_2", "player_3"]:
                     player_name = event_data.get(player_lookup)
                     if player_name and player_name not in ["BENCH", "REFEREE"]:
-                        api_id = rosters_lookup.get(event[f"{player_lookup}_eh_id"], {}).get("api_id")
-                        # The API can credit a goal's assists to other players than the report does
-                        if api_id or not event_data.get(f"{player_lookup}_api_id"):
-                            event_data[f"{player_lookup}_api_id"] = api_id
+                        roster_player = rosters_lookup.get(event[f"{player_lookup}_eh_id"])
+                        # The API can credit a goal's assists to other players than the report does, so the
+                        # roster's id wins, even when the player has none: the API's would be a guess
+                        if roster_player is not None:
+                            event_data[f"{player_lookup}_api_id"] = roster_player.get("api_id")
+                        elif not event_data.get(f"{player_lookup}_api_id"):
+                            event_data[f"{player_lookup}_api_id"] = None
 
             game_list.append(event_data)
 
@@ -404,12 +412,13 @@ class _GamePBPMixin(_GameBase[FrameT]):
                     }
                 )
             else:
-                # A faceoff the report gives no winner belongs to neither team
-                no_winner = event["event"] == "FAC"
+                # A team event the report gives no team, such as a faceoff with no winner, belongs to
+                # neither team; only the events that never have a team are filed under the home team
+                no_team = event["event"] not in NON_TEAM_EVENTS
                 event.update(
                     {
-                        "event_team": None if no_winner else event["home_team"],
-                        "opp_team": None if no_winner else event["away_team"],
+                        "event_team": None if no_team else event["home_team"],
+                        "opp_team": None if no_team else event["away_team"],
                         "score_state": f"{home_score}v{away_score}",
                         "opp_score_state": f"{away_score}v{home_score}",
                         "score_diff": home_score - away_score,
@@ -738,7 +747,12 @@ class _GamePBPMixin(_GameBase[FrameT]):
             # Adding fields used for xG model training
             if is_fenwick and has_coords and last_xg_ev and last_xg_ev["period"] == play["period"]:
                 sec_since = play["game_seconds"] - last_xg_ev["game_seconds"]
-                s_tm = play["event_team"] == last_xg_ev["event_team"]
+                # Unknown when either event has no team
+                s_tm = (
+                    None
+                    if play["event_team"] is None or last_xg_ev["event_team"] is None
+                    else play["event_team"] == last_xg_ev["event_team"]
+                )
                 l_ev = last_xg_ev["event"]
                 if last_xg_ev.get("coords_x") is None:
                     dist = None
@@ -748,7 +762,7 @@ class _GamePBPMixin(_GameBase[FrameT]):
                     dist = ((cx - lx) ** 2 + (cy - ly) ** 2) ** 0.5
 
                 play["is_rebound"] = int(
-                    l_ev in {"SHOT", "MISS", "BLOCK"} and sec_since <= 3 and s_tm == (l_ev != "BLOCK")
+                    l_ev in {"SHOT", "MISS", "BLOCK"} and sec_since <= 3 and s_tm is (l_ev != "BLOCK")
                 )
                 play["is_scramble"] = int(l_ev in {"GIVE", "TAKE"} and 0 < sec_since <= 4)
                 play["rush_attempt"] = int(sec_since <= 4 and last_xg_ev.get("zone") == "NEU")
@@ -763,9 +777,12 @@ class _GamePBPMixin(_GameBase[FrameT]):
                 play["prior_event_angle"] = last_xg_ev.get("event_angle")
                 play["prior_event_distance"] = last_xg_ev.get("event_distance")
 
-                is_home = play.get("is_home")
-                et_secs = _last_before(change_seconds[1 if is_home == 1 else 0], play["game_seconds"])
-                opp_secs = _last_before(change_seconds[0 if is_home == 1 else 1], play["game_seconds"])
+                # An event with no team has no event team to time a change for
+                et_secs, opp_secs = None, None
+                if play.get("is_home") == 1 or play.get("is_away") == 1:
+                    et_side = 1 if play.get("is_home") == 1 else 0
+                    et_secs = _last_before(change_seconds[et_side], play["game_seconds"])
+                    opp_secs = _last_before(change_seconds[1 - et_side], play["game_seconds"])
                 play["seconds_since_event_team_change"] = (
                     float(play["game_seconds"] - et_secs) if et_secs is not None else None
                 )
@@ -776,11 +793,8 @@ class _GamePBPMixin(_GameBase[FrameT]):
                 if l_ev in {"SHOT", "MISS", "BLOCK"}:
                     play["prior_shot_type"] = last_xg_ev.get("shot_type")
 
-                if l_ev in prior_event_types:
-                    if s_tm:
-                        play["prior_event_same"] = l_ev
-                    else:
-                        play["prior_event_opp"] = l_ev
+                if l_ev in prior_event_types and s_tm is not None:
+                    play["prior_event_same" if s_tm else "prior_event_opp"] = l_ev
             # Setting defaults if doesn't satisfy the xG model training conditions
             else:
                 play.setdefault("is_rebound", 0)
@@ -820,6 +834,7 @@ class _GamePBPMixin(_GameBase[FrameT]):
             (self._fetch_html_events, ("html_events",)),
             (self._fetch_html_rosters, ("html_rosters", "rosters")),
             (self._fetch_shifts, ("shifts", "changes")),
+            (self._fetch_espn, ("_espn_coordinates",)),
         )
         if self.game_state in NOT_STARTED_STATES:
             raise GameNotStartedError(

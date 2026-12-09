@@ -148,6 +148,11 @@ class Season(Generic[FrameT]):
         season (int):
             8-digit year identifier, the year entered, plus 1, e.g., 20232024
 
+    Note:
+        A Season downloads each team's schedule once and keeps it, so a later ``schedule()``
+        call downloads only teams it has not seen. ``standings`` is downloaded on first read
+        and kept too. Call ``refresh()`` to download both again.
+
     Examples:
         First, instantiate the Season object
         >>> season = Season(2023)
@@ -278,6 +283,27 @@ class Season(Generic[FrameT]):
     def __repr__(self) -> str:
         """Return string representation of Season object."""
         return f"Season(season={self.season!r}, backend={self._backend!r})"
+
+    def refresh(self) -> None:
+        """Drop the downloaded schedule and standings, so the next call downloads them again.
+
+        A Season keeps what it downloads. After ``refresh()``, the next ``schedule()`` call
+        downloads its teams again and the next ``standings`` read downloads the standings
+        again, so games added, moved or finished, and standings updated, since the first
+        download are picked up.
+
+        Examples:
+            >>> season = Season(2025)
+            >>> schedule = season.schedule()
+
+            Later, download the schedule again
+            >>> season.refresh()
+            >>> schedule = season.schedule()
+        """
+        self._schedule = []
+        self._scraped_schedule_teams = []
+        self._scraped_schedule = []
+        self._standings = []
 
     def _finalize_dataframe(self, data, schema) -> FrameT:
         """Return a DataFrame in the configured backend."""

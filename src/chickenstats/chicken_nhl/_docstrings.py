@@ -130,9 +130,14 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "strength_state": ("str", "Strength state, e.g., 5vE"),
     "event_team": (
         "str | None",
-        "Team that performed the action for the event, None for a faceoff with no winner, e.g., NSH",
+        "Team that performed the action for the event, None for a team event the report gives no team, "
+        "such as a faceoff with no winner. An event of neither team, such as a stoppage, has the home team, "
+        "e.g., NSH",
     ),
-    "opp_team": ("str | None", "Opposing team, None for a faceoff with no winner, e.g., CHI"),
+    "opp_team": (
+        "str | None",
+        "Opposing team, None for a team event the report gives no team, such as a faceoff with no winner, e.g., CHI",
+    ),
     "event": ("str", "Type of event that occurred, e.g., GOAL"),
     "description": ("str | None", "Description of the event, e.g., NSH #35 RINNE(1), WRIST, DEF. ZONE, 185 FT."),
     "zone": ("str", "Zone where the event occurred, relative to the event team, e.g., DEF"),
@@ -203,8 +208,8 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "home_score_diff": ("int", "Home team's score differential, e.g., -2"),
     "away_score": ("int", "Away team's score, e.g., 4"),
     "away_score_diff": ("int", "Away team's score differential, e.g., 2"),
-    "is_home": ("int", "Whether event team is home, e.g., 0"),
-    "is_away": ("int", "Whether event is away, e.g., 1"),
+    "is_home": ("int", "Whether event team is home, 0 for an event with no team or of neither team, e.g., 0"),
+    "is_away": ("int", "Whether event team is away, 0 for an event with no team or of neither team, e.g., 1"),
     "home_team": ("str", "Home team, e.g., CHI"),
     "away_team": ("str", "Away team, e.g., NSH"),
     "home_skaters": ("int", "Number of home team skaters on-ice (excl. goalies), e.g., 6"),
@@ -221,7 +226,8 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
     ),
     "home_on_api_id": (
         "list | str | None",
-        "NHL API IDs of home team's skaters on-ice (incl. goalies), e.g.,\n"
+        "NHL API IDs of home team's skaters on-ice (incl. goalies), in the order of home_on, with an empty item "
+        "for a player missing from the NHL API roster, e.g.,\n"
         "8470281, 8474141, 8473604, 8479337, 8476979, 8481523",
     ),
     "home_on_positions": (
@@ -811,7 +817,10 @@ _SHIFTS_FIELDS: dict[str, tuple[str, str]] = {
     "team_name": ("str", "Full team name, e.g., NASHVILLE PREDATORS"),
     "player_name": ("str", "Player's name, e.g., FILIP FORSBERG"),
     "eh_id": ("str", "Evolving Hockey ID for the player, e.g., FILIP.FORSBERG"),
-    "api_id": ("str", "NHL API ID for the player, e.g., 8475166"),
+    "api_id": (
+        "int | None",
+        "NHL API ID for the player, None for a player missing from the NHL API roster, e.g., 8475166",
+    ),
     "team_jersey": ("str", "Team and jersey combination used for player identification, e.g., NSH9"),
     "position": ("str", "Player's position, e.g., L"),
     "jersey": ("int", "Player's jersey number, e.g., 9"),

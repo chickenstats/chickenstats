@@ -34,26 +34,22 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: Run the offline tests
-        run: uv run --python ${{ matrix.python }} --group tests --all-extras pytest --cov=src/chickenstats --cov-branch
+        run: uv run --locked --python ${{ matrix.python }} --group tests --all-extras pytest --cov=src/chickenstats --cov-branch
 
   core-only:
     name: core dependencies only
-    if: >-
-      github.event_name != 'pull_request'
-      || github.event.pull_request.head.repo.fork
-      || startsWith(github.head_ref, 'changelog/')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
@@ -62,6 +58,29 @@ jobs:
           uv run --isolated --no-dev --no-default-groups
           --with pytest --with pytest-cov --with pytest-xdist --with pytest-rerunfailures
           pytest --no-cov
+
+  lowest:
+    name: lowest dependency versions
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.11'
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install the package at its lowest versions
+        run: |
+          uv venv
+          uv pip install --resolution lowest-direct . "pytest>=8.3.2" "pytest-xdist>=3.8.0" "pytest-rerunfailures>=15.0" "pytest-cov>=5.0.0"
+
+      - name: Run the offline tests
+        run: uv run --no-project pytest --no-cov
 
   extras:
     name: extras (${{ matrix.extra }}, ${{ matrix.versions }}, ${{ matrix.os }})
@@ -98,7 +117,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
