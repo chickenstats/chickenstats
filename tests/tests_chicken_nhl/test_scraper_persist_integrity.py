@@ -17,7 +17,10 @@ GAME_ID = 2023020001
 
 # The saved frames' schemas for each SAVE_FORMAT. When this test fails, a saved frame's columns or types
 # changed: bump SAVE_FORMAT and add the new hash under the new number.
-SCHEMA_HASHES = {7: "6b04364ecc0b11836622fecdee74a7a32c8809c4cebcca1144147a12f279e922"}
+SCHEMA_HASHES = {
+    7: "6b04364ecc0b11836622fecdee74a7a32c8809c4cebcca1144147a12f279e922",
+    8: "82ef1e69d3f11e7e34f19bdedfa884c6b010d773db090018ebed4ea6719f27ac",
+}
 
 
 def schema_hash() -> str:

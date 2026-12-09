@@ -25,3 +25,5 @@ Returned by `Scraper.html_rosters`, `Game.html_rosters_df`. See [Output schemas]
 | 12 | `position` | `String` | no |  | Player's position, e.g., L |
 | 13 | `starter` | `Int64` | no |  | Whether the player started the game, e.g., 0 |
 | 14 | `status` | `String` | no |  | Whether player is active or scratched, e.g., ACTIVE |
+| 15 | `captain` | `Int64` | no |  | Whether the HTML roster report marks the player as captain (C) for this game, e.g., 0 |
+| 16 | `alternate_captain` | `Int64` | no |  | Whether the HTML roster report marks the player as an alternate captain (A) for this game, e.g., 0 |

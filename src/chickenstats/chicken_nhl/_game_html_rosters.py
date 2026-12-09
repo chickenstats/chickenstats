@@ -114,6 +114,11 @@ class _GameHTMLRostersMixin(_GameBase[FrameT]):
         """Worker to clean, fix, and validate a single HTML roster record."""
         raw_name = raw_player.get("player_name", "").upper()
 
+        # The report marks the captain (C) and alternate captains (A) after the name
+        mark = re.search(r"\(\s?([CA])\s?\)\s*$", raw_name)
+        raw_player["captain"] = int(mark is not None and mark.group(1) == "C")
+        raw_player["alternate_captain"] = int(mark is not None and mark.group(1) == "A")
+
         # Remove Captain/Alternate (C)/(A) indicators
         clean_name = re.sub(r"\(\s?(.*)\)", "", raw_name)
         # Older reports can also give a formal name, as in COLIN (JOHN) WHITE  (A)

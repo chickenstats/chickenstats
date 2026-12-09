@@ -447,7 +447,9 @@
     ["jersey", "Int64", false],
     ["position", "String", false],
     ["starter", "Int64", false],
-    ["status", "String", false]
+    ["status", "String", false],
+    ["captain", "Int64", false],
+    ["alternate_captain", "Int64", false]
   ],
   "chicken_nhl.rosters": [
     ["season", "Int64", false],
@@ -465,6 +467,8 @@
     ["position", "String", false],
     ["starter", "Int64", false],
     ["status", "String", false],
+    ["captain", "Int64", false],
+    ["alternate_captain", "Int64", false],
     ["headshot_url", "String", true]
   ],
   "chicken_nhl.shifts": [
