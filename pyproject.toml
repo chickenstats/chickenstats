@@ -211,7 +211,6 @@ env_list = [
 
 [tool.tox.env_run_base]
 runner = "uv-venv-lock-runner"
-uv_sync_flags = ["--locked"]
 labels = ["ci"]
 skip_install = false
 pass_env = ["*"]

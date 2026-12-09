@@ -61,7 +61,7 @@ jobs:
           Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\uv"
 
       - name: Run Test Suite
-        run: uv run --locked --no-install-project --only-group tests tox run -e ${{ matrix.tox }}-${{ matrix.os-alt }}
+        run: uv run --locked --only-group tests tox run -e ${{ matrix.tox }}-${{ matrix.os-alt }}
         env:
           PYTEST_MARKERS: ${{ matrix.os == 'ubuntu-latest' && 'not live' || 'not nhl and not live' }}
 
@@ -94,13 +94,13 @@ jobs:
           merge-multiple: true
 
       - name: Combine coverage reports
-        run: uv run --locked --no-install-project --only-group tests coverage combine
+        run: uv run --locked --only-group tests coverage combine
 
       - name: Generate reports
         run: |
-          uv run --locked --no-install-project --only-group tests coverage report
-          uv run --locked --no-install-project --only-group tests coverage xml
-          uv run --locked --no-install-project --only-group tests coverage html
+          uv run --locked --only-group tests coverage report
+          uv run --locked --only-group tests coverage xml
+          uv run --locked --only-group tests coverage html
 
       - name: Upload htmlcov artifact
         uses: actions/upload-artifact@v7.0.2
