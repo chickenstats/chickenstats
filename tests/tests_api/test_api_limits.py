@@ -24,8 +24,6 @@ from chickenstats.api._api_constants import (
     STATS_MAX_LIMIT,
 )
 
-from _sdk import HAS_IDS_ENVELOPE
-
 
 # -----------------------------------------------------------------------------
 # Helpers
@@ -213,8 +211,6 @@ class TestSdkFieldConstraints:
     @pytest.mark.parametrize("api_cls, method_name, our_limit", _LIMIT_CASES)
     def test_kwarg_names_in_sdk_signature(self, api_cls, method_name, our_limit):
         """Every kwarg api.py passes must be a valid SDK parameter name."""
-        if method_name.endswith("_ids") and not HAS_IDS_ENVELOPE:
-            pytest.skip("needs chickenstats-api 0.3.7")
         sdk_params = _sdk_params(api_cls, method_name)
         unknown = _WRAPPER_KWARGS[method_name] - sdk_params
         assert not unknown, (

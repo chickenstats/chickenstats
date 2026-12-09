@@ -18,8 +18,6 @@ from chickenstats.api._auth import Credentials, save_credentials
 from chickenstats.api.api import ChickenStats
 from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsError
 
-from _sdk import HAS_IDS_ENVELOPE
-
 
 def _row(row_id: int) -> dict:
     """Return a play-by-play row with the fields the SDK requires."""
@@ -280,11 +278,6 @@ def _ids(ids: list[int], has_next: bool, next_cursor: str | None = None) -> tupl
     return 200, body | {"next_cursor": next_cursor}
 
 
-# The ID routes return a page envelope from chickenstats-api 0.3.7 on
-needs_ids_envelope = pytest.mark.skipif(not HAS_IDS_ENVELOPE, reason="needs chickenstats-api 0.3.7")
-
-
-@needs_ids_envelope
 @pytest.mark.parametrize("method", _CHECK_METHODS)
 def test_a_check_method_follows_the_cursor(client, method):
     cs, pool = client([_ids([1, 2], True, "c2"), _ids([3, 4], True, "c4"), _ids([5], False)])
@@ -297,7 +290,6 @@ def test_a_check_method_follows_the_cursor(client, method):
     assert [query["with_total"] for query in pool.queries] == [["false"]] * 3
 
 
-@needs_ids_envelope
 def test_a_full_last_page_ends_the_check_without_another_request(client):
     cs, pool = client([_ids([1, 2], True, "c2"), _ids([3, 4], False)])
     cs.limit = 2
@@ -307,7 +299,6 @@ def test_a_full_last_page_ends_the_check_without_another_request(client):
     assert all(query["season"] == ["20232024"] for query in pool.queries)
 
 
-@needs_ids_envelope
 def test_an_id_page_without_a_cursor_falls_back_to_the_offset(client):
     cs, pool = client([_ids([1, 2], True), _ids([3], False)])
     cs.limit = 2
@@ -317,7 +308,6 @@ def test_an_id_page_without_a_cursor_falls_back_to_the_offset(client):
     assert [query.get("after") for query in pool.queries] == [None, None]
 
 
-@needs_ids_envelope
 def test_the_default_id_page_size_is_on_the_wire(client):
     cs, pool = client([_ids([1, 2], False)])
 
@@ -325,7 +315,6 @@ def test_the_default_id_page_size_is_on_the_wire(client):
     assert pool.queries[0]["limit"] == ["25000"]
 
 
-@needs_ids_envelope
 def test_a_free_tier_check_reads_every_page_at_its_cap(client):
     detail = "limit=25000 exceeds the maximum of 2 rows per request for the 'free' tier."
     cs, pool = client([(400, {"detail": detail}), _ids([1, 2], True, "c2"), _ids([3], False)])
@@ -378,7 +367,6 @@ class HeaderPool(FakePool):
         return super().request(method, url, **kwargs)
 
 
-@needs_ids_envelope
 def test_every_request_asks_for_gzip(client):
     cs, _ = client([])
     pool = HeaderPool([_cursor_page([1], True), _cursor_page([2], False), _ids([1], False)])
