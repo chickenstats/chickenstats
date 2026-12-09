@@ -148,6 +148,12 @@ class Season(Generic[FrameT]):
         season (int):
             8-digit year identifier, the year entered, plus 1, e.g., 20232024
 
+    Note:
+        A Season downloads each team's schedule once and keeps it, so a later ``schedule()``
+        call downloads only teams it has not seen. ``standings`` is downloaded on first read
+        and kept too. Neither is refreshed, so create a new Season to see games added or
+        changed, or standings updated, since the first download.
+
     Examples:
         First, instantiate the Season object
         >>> season = Season(2023)

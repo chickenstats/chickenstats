@@ -40,6 +40,33 @@ class Game(
     Raises:
         InvalidGameIDError: If ``game_id`` is not a 10-digit integer string.
 
+    Attributes:
+        game_id (int): 10-digit NHL game ID, e.g., ``2019020684``.
+        season (int): 8-digit season, e.g., ``20192020``.
+        session (str): ``"PR"``, ``"R"``, ``"P"`` or ``"FO"``, from digits 5-6 of the game ID.
+        home_team (dict): The home team's ``id``, ``name``, ``abbrev`` and ``logo``.
+        away_team (dict): The away team's ``id``, ``name``, ``abbrev`` and ``logo``.
+        venue (str): Arena name, upper case.
+        game_date (str): Date of the game in Eastern time, ``YYYY-MM-DD``.
+        start_time_et (str): Start time in Eastern time, ``HH:MM``.
+        tv_broadcasts (dict): Broadcasts keyed by the NHL API's broadcast ID.
+        game_state (str): The NHL API's state, e.g., ``"FUT"``, ``"LIVE"``, ``"FINAL"`` or ``"OFF"``.
+        game_schedule_state (str): The NHL API's schedule state, e.g., ``"OK"`` or ``"PPD"``.
+        current_period (int): Period number, ``0`` before the game starts.
+        current_period_type (str): ``"REG"``, ``"OT"`` or ``"SO"``, empty before the game starts.
+        time_remaining (str | None): Time left in the period, e.g., ``"12:34"``.
+        seconds_remaining (int | str | None): Seconds left in the period.
+        running (bool): Whether the game clock is running.
+        in_intermission (bool): Whether the game is in an intermission.
+        api_response (dict | None): The NHL API play-by-play response, ``None`` until it is fetched.
+
+    Note:
+        ``game_id``, ``season`` and ``session`` are set from the game ID when the Game is
+        created. The other attributes are empty until the NHL API is first called, which
+        happens on the first data property read or on ``prefetch()``. The response is
+        fetched once, so for a game in progress the state and clock attributes are a
+        snapshot from that call; create a new Game to see later values.
+
     Note:
         These properties have a ``_df`` version that returns a polars, pandas, pyarrow, or
         narwhals DataFrame: ``play_by_play``, ``api_events``, ``api_rosters``, ``html_events``,
