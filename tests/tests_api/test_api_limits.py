@@ -172,12 +172,12 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
     "read_changes": {"season", "sessions", "game_id", "event_team", "period"},
     "read_games": {"season", "sessions", "team"},
     "read_players": {"name", "api_id", "eh_id"},
-    "read_pbp_game_ids": {"season", "sessions"},
-    "read_pbp_play_ids": {"season", "sessions", "game_id"},
-    "read_stats_game_ids": {"season", "sessions"},
-    "read_team_stats_game_ids": {"season", "sessions"},
-    "read_lines_game_ids": {"season", "sessions"},
-    "read_roster_game_ids": set(),
+    "read_pbp_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_pbp_play_ids": {"season", "sessions", "game_id", "with_total", "after"},
+    "read_stats_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_team_stats_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_lines_game_ids": {"season", "sessions", "with_total", "after"},
+    "read_roster_game_ids": {"with_total", "after"},
 }
 
 

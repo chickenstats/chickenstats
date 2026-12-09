@@ -272,27 +272,44 @@ _CHECK_METHODS = [
 ]
 
 
+def _ids(ids: list[int], has_next: bool, next_cursor: str | None = None) -> tuple[int, dict]:
+    """An ID page as the server sends it to a read that asks for no total."""
+    body = {"count": len(ids), "total": -1, "limit": 2, "offset": 0, "has_next": has_next, "data": ids}
+    return 200, body | {"next_cursor": next_cursor}
+
+
 @pytest.mark.parametrize("method", _CHECK_METHODS)
-def test_a_check_method_reads_every_page(client, method):
-    cs, pool = client([(200, [1, 2]), (200, [3, 4]), (200, [5])])
+def test_a_check_method_follows_the_cursor(client, method):
+    cs, pool = client([_ids([1, 2], True, "c2"), _ids([3, 4], True, "c4"), _ids([5], False)])
     cs.limit = 2
 
     assert getattr(cs, method)() == [1, 2, 3, 4, 5]
-    assert [query["offset"] for query in pool.queries] == [["0"], ["2"], ["4"]]
+    assert [query.get("after") for query in pool.queries] == [None, ["c2"], ["c4"]]
+    assert [query.get("offset") for query in pool.queries] == [["0"], None, None]
     assert [query["limit"] for query in pool.queries] == [["2"], ["2"], ["2"]]
+    assert [query["with_total"] for query in pool.queries] == [["false"]] * 3
 
 
-def test_a_last_full_page_is_followed_by_an_empty_one(client):
-    cs, pool = client([(200, [1, 2]), (200, [3, 4]), (200, [5, 6]), (200, [])])
+def test_a_full_last_page_ends_the_check_without_another_request(client):
+    cs, pool = client([_ids([1, 2], True, "c2"), _ids([3, 4], False)])
     cs.limit = 2
 
-    assert cs.check_pbp_play_ids(season=20232024) == [1, 2, 3, 4, 5, 6]
-    assert [query["offset"] for query in pool.queries] == [["0"], ["2"], ["4"], ["6"]]
+    assert cs.check_pbp_play_ids(season=20232024) == [1, 2, 3, 4]
+    assert len(pool.queries) == 2
     assert all(query["season"] == ["20232024"] for query in pool.queries)
 
 
+def test_an_id_page_without_a_cursor_falls_back_to_the_offset(client):
+    cs, pool = client([_ids([1, 2], True), _ids([3], False)])
+    cs.limit = 2
+
+    assert cs.check_stats_game_ids() == [1, 2, 3]
+    assert [query.get("offset") for query in pool.queries] == [["0"], ["2"]]
+    assert [query.get("after") for query in pool.queries] == [None, None]
+
+
 def test_the_default_id_page_size_is_on_the_wire(client):
-    cs, pool = client([(200, [1, 2])])
+    cs, pool = client([_ids([1, 2], False)])
 
     assert cs.check_pbp_game_ids() == [1, 2]
     assert pool.queries[0]["limit"] == ["25000"]
@@ -300,13 +317,13 @@ def test_the_default_id_page_size_is_on_the_wire(client):
 
 def test_a_free_tier_check_reads_every_page_at_its_cap(client):
     detail = "limit=25000 exceeds the maximum of 2 rows per request for the 'free' tier."
-    cs, pool = client([(400, {"detail": detail}), (200, [1, 2]), (200, [3])])
+    cs, pool = client([(400, {"detail": detail}), _ids([1, 2], True, "c2"), _ids([3], False)])
 
     assert cs.check_stats_game_ids() == [1, 2, 3]
-    assert [(query["limit"], query["offset"]) for query in pool.queries] == [
-        (["25000"], ["0"]),
-        (["2"], ["0"]),
-        (["2"], ["2"]),
+    assert [(query["limit"], query.get("offset"), query.get("after")) for query in pool.queries] == [
+        (["25000"], ["0"], None),
+        (["2"], ["0"], None),
+        (["2"], None, ["c2"]),
     ]
 
 
@@ -352,7 +369,7 @@ class HeaderPool(FakePool):
 
 def test_every_request_asks_for_gzip(client):
     cs, _ = client([])
-    pool = HeaderPool([_cursor_page([1], True), _cursor_page([2], False), (200, [1])])
+    pool = HeaderPool([_cursor_page([1], True), _cursor_page([2], False), _ids([1], False)])
     cs.user.api_client.rest_client.pool_manager = pool
 
     cs.download_pbp(disable_progress_bar=True)

@@ -17,6 +17,9 @@ from chickenstats.chicken_nhl._docstrings import _GAME_HTML_ROSTERS_DF_DOC, _GAM
 from chickenstats.chicken_nhl._game_core import FIRST_API_COORDS_SEASON, _GameBase
 from chickenstats.chicken_nhl._game_utils import node_text, node_words, parse_report
 
+# The report marks the captain (C) or an alternate captain (A) after the name
+_CAPTAIN_MARK = re.compile(r"\(\s?([CA])\s?\)\s*$")
+
 
 def _roster_table_players(cells: list, team_name: str, venue: str, status: str, starters: list) -> list[dict]:
     """Read a roster table's cells, three to a row after the header row, as one dict per player."""
@@ -113,6 +116,11 @@ class _GameHTMLRostersMixin(_GameBase[FrameT]):
     def _munge_single_html_player(self, raw_player: dict) -> dict:
         """Worker to clean, fix, and validate a single HTML roster record."""
         raw_name = raw_player.get("player_name", "").upper()
+
+        mark = _CAPTAIN_MARK.search(raw_name)
+        letter = mark[1] if mark else None
+        raw_player["captain"] = int(letter == "C")
+        raw_player["alternate_captain"] = int(letter == "A")
 
         # Remove Captain/Alternate (C)/(A) indicators
         clean_name = re.sub(r"\(\s?(.*)\)", "", raw_name)

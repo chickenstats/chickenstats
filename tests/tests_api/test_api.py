@@ -1,5 +1,6 @@
 import json
 import os
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
@@ -26,7 +27,7 @@ from chickenstats_api.exceptions import (
 )
 
 from chickenstats.api.api import APIError, ChickenStats, ChickenUser, _api_errors, _tier_cap, _unbounded
-from chickenstats.exceptions import APIDownloadError, UnsupportedBackendError
+from chickenstats.exceptions import APIDownloadError, InvalidInputError, UnsupportedBackendError
 
 
 # -----------------------------------------------------------------------------
@@ -207,6 +208,84 @@ class TestFetchPaginated:
         )
         assert len(result) == 2
         assert api_method.call_count == 2
+
+
+def _ids_page(ids, has_next, next_cursor=None):
+    """Fake ID page matching chickenstats_api's IdsResponse."""
+    return SimpleNamespace(data=ids, count=len(ids), total=-1, has_next=has_next, next_cursor=next_cursor)
+
+
+class TestFetchIds:
+    """The ID routes return a page envelope, paged by its cursor, from chickenstats-api 0.3.7 on."""
+
+    def test_pages_follow_the_cursor_without_an_offset(self, cs):
+        pages = [_ids_page([1, 2], True, "c2"), _ids_page([3, 4], True, "c4"), _ids_page([5], False)]
+        api_method = MagicMock(side_effect=pages)
+
+        assert cs._fetch_ids(api_method, season=[20232024]) == [1, 2, 3, 4, 5]
+
+        calls = api_method.call_args_list
+        assert [call.kwargs.get("after") for call in calls] == [None, "c2", "c4"]
+        assert [call.kwargs.get("offset") for call in calls] == [0, None, None]
+        assert all(call.kwargs["with_total"] is False for call in calls)
+        assert all(call.kwargs["season"] == [20232024] for call in calls)
+
+    def test_a_full_page_with_no_next_ends_the_read(self, cs):
+        cs.limit = 2
+        api_method = MagicMock(return_value=_ids_page([1, 2], False))
+
+        assert cs._fetch_ids(api_method) == [1, 2]
+        api_method.assert_called_once()
+
+    def test_a_page_without_a_cursor_falls_back_to_the_offset(self, cs):
+        api_method = MagicMock(side_effect=[_ids_page([1, 2], True), _ids_page([3], False)])
+
+        assert cs._fetch_ids(api_method) == [1, 2, 3]
+        assert [call.kwargs.get("offset") for call in api_method.call_args_list] == [0, 2]
+        assert "after" not in api_method.call_args_list[1].kwargs
+
+    def test_an_empty_list_is_returned(self, cs):
+        assert cs._fetch_ids(MagicMock(return_value=_ids_page([], False))) == []
+
+    @pytest.mark.parametrize(
+        "method", ["check_pbp_game_ids", "check_stats_game_ids", "check_team_stats_game_ids", "check_lines_game_ids"]
+    )
+    def test_a_check_method_returns_the_ids_of_every_page(self, cs, method):
+        with patch.object(cs, "_call", side_effect=[_ids_page([1], True, "c1"), _ids_page([2], False)]):
+            assert getattr(cs, method)(season=2023, sessions="R") == [1, 2]
+
+
+class TestChoices:
+    """/pred_goal takes only R or P sessions and /rapm only EV, PP or SH situations, from chickenstats-api 0.3.7 on."""
+
+    @pytest.mark.parametrize(
+        ("method", "arguments"),
+        [
+            ("download_pred_goal", {"sessions": "PR"}),
+            ("download_pred_goal", {"sessions": ["R", "pre"]}),
+            ("download_rapm", {"situation": "5v5"}),
+            ("download_rapm", {"situation": ["EV", "PK"]}),
+        ],
+    )
+    def test_a_value_the_api_refuses_is_refused_before_the_request(self, cs, method, arguments):
+        with patch.object(cs, "_fetch_paginated") as fetch, pytest.raises(InvalidInputError):
+            getattr(cs, method)(**arguments, disable_progress_bar=True)
+
+        fetch.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("method", "arguments", "key", "sent"),
+        [
+            ("download_pred_goal", {"sessions": ["R", "P"]}, "sessions", ["R", "P"]),
+            ("download_rapm", {"situation": ["EV", "PP", "SH"]}, "situation", ["EV", "PP", "SH"]),
+            ("download_rapm", {}, "situation", None),
+        ],
+    )
+    def test_the_values_the_api_takes_are_sent(self, cs, method, arguments, key, sent):
+        with patch.object(cs, "_fetch_paginated", return_value=pl.DataFrame({"a": [1]})) as fetch:
+            getattr(cs, method)(**arguments, disable_progress_bar=True)
+
+        assert fetch.call_args.kwargs[key] == sent
 
 
 class TestPageErrors:
@@ -767,14 +846,14 @@ _DOWNLOADS = [
         "download_rapm",
         "RapmApi",
         "read_rapm",
-        {"season": 2024, "sessions": "R", "api_id": 8476887, "name": FORSBERG, "team": NSH, "situation": "5v5"},
+        {"season": 2024, "sessions": "R", "api_id": 8476887, "name": FORSBERG, "team": NSH, "situation": "EV"},
         {
             "season": [20242025],
             "sessions": ["R"],
             "api_id": [8476887],
             "player": [FORSBERG],
             "team": [NSH],
-            "situation": ["5v5"],
+            "situation": ["EV"],
         },
         25_000,
     ),
