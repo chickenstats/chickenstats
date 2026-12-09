@@ -24,6 +24,8 @@ from chickenstats.api._api_constants import (
     STATS_MAX_LIMIT,
 )
 
+from _sdk import HAS_IDS_ENVELOPE
+
 
 # -----------------------------------------------------------------------------
 # Helpers
@@ -180,9 +182,6 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
     "read_roster_game_ids": {"with_total", "after"},
 }
 
-# The ID routes take with_total and after from chickenstats-api 0.3.7 on
-_SDK_VERSION = tuple(int(part) for part in chickenstats_api.__version__.split(".")[:3])
-
 
 # -----------------------------------------------------------------------------
 # TestLimitConstants — limit upper-bound alignment
@@ -214,7 +213,7 @@ class TestSdkFieldConstraints:
     @pytest.mark.parametrize("api_cls, method_name, our_limit", _LIMIT_CASES)
     def test_kwarg_names_in_sdk_signature(self, api_cls, method_name, our_limit):
         """Every kwarg api.py passes must be a valid SDK parameter name."""
-        if method_name.endswith("_ids") and _SDK_VERSION < (0, 3, 7):
+        if method_name.endswith("_ids") and not HAS_IDS_ENVELOPE:
             pytest.skip("needs chickenstats-api 0.3.7")
         sdk_params = _sdk_params(api_cls, method_name)
         unknown = _WRAPPER_KWARGS[method_name] - sdk_params

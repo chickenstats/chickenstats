@@ -11,13 +11,14 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-import chickenstats_api
 import urllib3
 from chickenstats_api.exceptions import NotFoundException, UnauthorizedException
 
 from chickenstats.api._auth import Credentials, save_credentials
 from chickenstats.api.api import ChickenStats
 from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsError
+
+from _sdk import HAS_IDS_ENVELOPE
 
 
 def _row(row_id: int) -> dict:
@@ -280,8 +281,7 @@ def _ids(ids: list[int], has_next: bool, next_cursor: str | None = None) -> tupl
 
 
 # The ID routes return a page envelope from chickenstats-api 0.3.7 on
-_SDK_VERSION = tuple(int(part) for part in chickenstats_api.__version__.split(".")[:3])
-needs_ids_envelope = pytest.mark.skipif(_SDK_VERSION < (0, 3, 7), reason="needs chickenstats-api 0.3.7")
+needs_ids_envelope = pytest.mark.skipif(not HAS_IDS_ENVELOPE, reason="needs chickenstats-api 0.3.7")
 
 
 @needs_ids_envelope
