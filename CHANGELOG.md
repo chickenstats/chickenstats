@@ -3,6 +3,15 @@
 Changes that affect users of the package, newest release first. Generated from commit subjects by git-cliff;
 see CONTRIBUTING.md for the commit format.
 
+## [1.9.7] - 2026-12-12
+
+### Breaking changes
+
+- **chicken_nhl**: Keep captain marks on html_rosters and rosters
+  - html_rosters and rosters, on Game and Scraper, gain captain and alternate_captain (int, not null) after status. Saves move to format 8, so a save from an earlier version raises SaveFormatError and has to be scraped again.
+- **api**: Follow API 0.3.7's id paging, RAPM and pred_goal values
+  - ChickenStats needs chickenstats.com API 0.3.7 or later; its ID downloads fail against 0.3.6. download_rapm's situation values change from 5v5, PP and PK to EV, PP and SH, so situation="5v5" or "PK" raises InvalidInputError, and download_pred_goal rejects sessions other than R or P.
+
 ## [1.9.6] - 2026-12-09
 
 ### Breaking changes
