@@ -29,8 +29,8 @@ backends converting the dtypes shown here:
 | [chicken_nhl: api_events](chicken_nhl_api_events.md) | `Scraper.api_events`, `Game.api_events_df` | 50 |
 | [chicken_nhl: api_rosters](chicken_nhl_api_rosters.md) | `Scraper.api_rosters`, `Game.api_rosters_df` | 15 |
 | [chicken_nhl: html_events](chicken_nhl_html_events.md) | `Scraper.html_events`, `Game.html_events_df` | 30 |
-| [chicken_nhl: html_rosters](chicken_nhl_html_rosters.md) | `Scraper.html_rosters`, `Game.html_rosters_df` | 14 |
-| [chicken_nhl: rosters](chicken_nhl_rosters.md) | `Scraper.rosters`, `Game.rosters_df` | 16 |
+| [chicken_nhl: html_rosters](chicken_nhl_html_rosters.md) | `Scraper.html_rosters`, `Game.html_rosters_df` | 16 |
+| [chicken_nhl: rosters](chicken_nhl_rosters.md) | `Scraper.rosters`, `Game.rosters_df` | 18 |
 | [chicken_nhl: shifts](chicken_nhl_shifts.md) | `Scraper.shifts`, `Game.shifts_df` | 26 |
 | [chicken_nhl: changes](chicken_nhl_changes.md) | `Scraper.changes`, `Game.changes_df` | 56 |
 | [chicken_nhl: stats](chicken_nhl_stats.md) | `Scraper.stats`, `prep_stats` | 284 |

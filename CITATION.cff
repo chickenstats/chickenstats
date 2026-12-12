@@ -9,7 +9,7 @@ authors:
 repository-code: "https://github.com/chickenstats/chickenstats"
 url: "https://docs.chickenstats.com"
 license: GPL-3.0-only
-version: 1.9.6
+version: 1.9.7
 date-released: 2026-12-09
 keywords:
   - hockey

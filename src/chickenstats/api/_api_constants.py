@@ -17,3 +17,7 @@ MAX_RETRY_WAIT: float = 60.0
 
 # Connect and read timeouts in seconds; reads allow for a large page
 REQUEST_TIMEOUT: tuple[float, float] = (3.05, 60)
+
+# Values the API accepts for /pred_goal's sessions and /rapm's situation
+PRED_GOAL_SESSIONS: tuple[str, ...] = ("R", "P")
+RAPM_SITUATIONS: tuple[str, ...] = ("EV", "PP", "SH")

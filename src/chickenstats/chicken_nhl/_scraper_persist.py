@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from chickenstats.utilities.utilities import ChickenSession
 
 # Bump when a saved frame's columns or types change; test_scraper_persist_integrity.py holds the schema hash
-SAVE_FORMAT = 7
+SAVE_FORMAT = 8
 
 _META_FILE = "_meta.json"
 

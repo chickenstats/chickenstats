@@ -25,12 +25,14 @@ from chickenstats.api._api_constants import (
     PAGE_RETRIES,
     PBP_MAX_LIMIT,
     PRED_GOAL_MAX_LIMIT,
+    PRED_GOAL_SESSIONS,
+    RAPM_SITUATIONS,
     RAW_MAX_LIMIT,
     REQUEST_TIMEOUT,
     RETRY_STATUSES,
     STATS_MAX_LIMIT,
 )
-from chickenstats.api._api_utils import _to_int_list, _to_season_list, _to_str_list
+from chickenstats.api._api_utils import _to_choice_list, _to_int_list, _to_season_list, _to_str_list
 from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsError, UnsupportedBackendError
 from chickenstats.utilities import ChickenProgress, ChickenProgressIndeterminate
 from chickenstats.utilities.enums import Backend
@@ -648,20 +650,23 @@ class ChickenStats(Generic[FrameT]):
 
     @_api_errors
     def _fetch_ids(self, api_method, **kwargs) -> list[int]:
-        """Page through an ID endpoint until a page comes back short.
+        """Page through an ID endpoint until a page says there is no next one.
 
-        The ID endpoints return a bare list with no total or has_next, and the server sends at most
-        10,000 IDs, or the tier's maximum, when no limit is given.
+        Each page after the first asks for the IDs after the last one's next_cursor, and no page asks the
+        server to count the total. A page with has_next but no next_cursor falls back to the offset.
         """
         ids: list[int] = []
         limit = self.limit or IDS_MAX_LIMIT
+        after: str | None = None
 
         while True:
-            page, limit = self._fetch_tier_page(api_method, limit, len(ids), **kwargs)
-            ids.extend(page)
+            page, limit = self._fetch_tier_page(api_method, limit, len(ids), after=after, with_total=False, **kwargs)
+            ids.extend(page.data)
 
-            if len(page) < limit:
+            if not page.has_next:
                 return ids
+
+            after = page.next_cursor
 
     def _fetch_page(self, api_method, limit, offset, after: str | None = None, **kwargs):
         """Fetch one page, retrying a rate limit, a gateway error or a dropped connection.
@@ -1467,15 +1472,16 @@ class ChickenStats(Generic[FrameT]):
             team (list[str] | str | None):
                 Teams to download. Defaults to all available.
             situation (list[str] | str | None):
-                Situations (e.g., "5v5") to download. Defaults to all available.
+                Situations to download: EV for even strength, PP for the power play and SH for
+                shorthanded. Anything else raises InvalidInputError. Defaults to all available.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
         Examples:
-            Download RAPM scores for Filip Forsberg in 5v5 situations
+            Download even-strength RAPM scores for Filip Forsberg
             >>> cs_instance = ChickenStats()
             >>> forsberg_rapm = cs_instance.download_rapm(
-            ...     season=[20242025, 20232024, 20222023], name=["FILIP FORSBERG"], situation=["5v5"]
+            ...     season=[20242025, 20232024, 20222023], name=["FILIP FORSBERG"], situation=["EV"]
             ... )
 
         """
@@ -1500,7 +1506,7 @@ class ChickenStats(Generic[FrameT]):
                 api_id=_to_int_list(api_id),
                 player=_to_str_list(name),
                 team=_to_str_list(team),
-                situation=_to_str_list(situation),
+                situation=_to_choice_list("situation", situation, RAPM_SITUATIONS),
             )
 
             df = self._finalize_dataframe(data)
@@ -1523,9 +1529,9 @@ class ChickenStats(Generic[FrameT]):
             season (list[str | int] | None):
                 Seasons to download, as 8-digit IDs (e.g., 20232024) or start years (e.g., 2023).
                 Defaults to all seasons available.
-            sessions (list[str] | None):
-                Sessions (i.e., regular season or playoffs) to download.
-                Defaults to all available.
+            sessions (list[str] | str | None):
+                Sessions to download: R for the regular season and P for the playoffs. Anything else
+                raises InvalidInputError. Defaults to both.
             game_id (list[str | int] | None):
                 Game IDs to download. Defaults to all available.
             disable_progress_bar (bool):
@@ -1554,7 +1560,7 @@ class ChickenStats(Generic[FrameT]):
                 progress_task=progress_task,
                 pbar_message=pbar_message,
                 season=_to_season_list(season),
-                sessions=_to_str_list(sessions),
+                sessions=_to_choice_list("sessions", sessions, PRED_GOAL_SESSIONS),
                 game_id=_to_int_list(game_id),
             )
 

@@ -1,6 +1,7 @@
 import pytest
 
-from chickenstats.api._api_utils import _to_int_list, _to_season_list, _to_str_list
+from chickenstats.api._api_utils import _to_choice_list, _to_int_list, _to_season_list, _to_str_list
+from chickenstats.exceptions import InvalidInputError
 
 
 class TestToIntList:
@@ -35,3 +36,21 @@ class TestToSeasonList:
 
     def test_a_list_mixes_both(self):
         assert _to_season_list([2023, "20242025", "2025"]) == [20232024, 20242025, 20252026]
+
+
+class TestToChoiceList:
+    def test_none(self):
+        assert _to_choice_list("sessions", None, ("R", "P")) is None
+
+    def test_scalar(self):
+        assert _to_choice_list("sessions", "P", ("R", "P")) == ["P"]
+
+    def test_list(self):
+        assert _to_choice_list("situation", ["EV", "SH"], ("EV", "PP", "SH")) == ["EV", "SH"]
+
+    def test_a_value_outside_the_choices_is_refused(self):
+        with pytest.raises(InvalidInputError, match="situation must be one of EV, PP, SH, not 5v5") as raised:
+            _to_choice_list("situation", ["EV", "5v5"], ("EV", "PP", "SH"))
+
+        assert raised.value.obj == ["EV", "5v5"]
+        assert isinstance(raised.value, ValueError)

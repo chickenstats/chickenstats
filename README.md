@@ -44,7 +44,7 @@ but who's a chicken to judge?
 pip install chickenstats
 ```
 
-To confirm installation & the latest version (1.9.6):
+To confirm installation & the latest version (1.9.7):
 
 ```sh
 pip show chickenstats
