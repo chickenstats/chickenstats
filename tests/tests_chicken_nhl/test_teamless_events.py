@@ -1,10 +1,10 @@
-"""A team event the HTML report gives no team: a null event_team, never the home team's."""
+"""Events with no team, of neither team or given none by the HTML report: a null event_team, never the home team's."""
 
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
-from chickenstats.chicken_nhl import Game, prep_ind, prep_oi, prep_stats, prep_team_stats
+from chickenstats.chicken_nhl import Game, prep_ind, prep_lines, prep_oi, prep_stats, prep_stints, prep_team_stats
 from chickenstats.chicken_nhl import _game_pbp
 from chickenstats.chicken_nhl._game_utils import NON_TEAM_EVENTS
 
@@ -52,13 +52,41 @@ def test_teamless_team_events_have_a_null_team(teamless_pbp):
 
 def test_is_home_agrees_with_event_team(teamless_pbp, baseline_pbp):
     for pbp in (teamless_pbp, baseline_pbp):
-        team_events = pbp.filter(~pl.col("event").is_in(list(NON_TEAM_EVENTS)))
-        disagree = team_events.filter(
+        disagree = pbp.filter(
             (pl.col("is_home") != (pl.col("event_team") == pl.col("home_team")).fill_null(False).cast(pl.Int64))
             | (pl.col("is_away") != (pl.col("event_team") == pl.col("away_team")).fill_null(False).cast(pl.Int64))
         )
 
         assert disagree.is_empty()
+
+
+def test_events_of_neither_team_have_a_null_team(baseline_pbp):
+    """Stoppages, period starts and ends and game end have no team, and their state is seen from the home side."""
+    events = baseline_pbp.filter(pl.col("event").is_in(list(NON_TEAM_EVENTS)))
+
+    assert {"STOP", "PSTR", "PEND", "GEND"} <= set(events["event"])
+    assert events["event_team"].null_count() == events.height
+    assert events["opp_team"].null_count() == events.height
+    assert set(events["is_home"]) == set(events["is_away"]) == {0}
+    home_side = events.filter(
+        (pl.col("score_diff") != pl.col("home_score_diff"))
+        | (pl.col("score_state") != pl.format("{}v{}", "home_score", "away_score"))
+        | (pl.col("teammates") != pl.col("home_on"))
+    )
+    assert home_side.is_empty()
+
+
+def test_events_of_neither_team_count_as_before(baseline_pbp):
+    """Ice time and every count are the same as when these events were filed under the home team."""
+    neither = pl.col("event").is_in(list(NON_TEAM_EVENTS))
+    home_filed = baseline_pbp.with_columns(
+        event_team=pl.when(neither).then(pl.col("home_team")).otherwise(pl.col("event_team")),
+        opp_team=pl.when(neither).then(pl.col("away_team")).otherwise(pl.col("opp_team")),
+    )
+
+    for prep in (prep_stats, prep_ind, prep_oi, prep_team_stats, prep_lines, prep_stints):
+        assert_frame_equal(prep(baseline_pbp), prep(home_filed))
+    assert_frame_equal(prep_lines(baseline_pbp, position="d"), prep_lines(home_filed, position="d"))
 
 
 def test_teamless_shot_is_not_score_adjusted(teamless_pbp):
@@ -125,6 +153,14 @@ def test_next_shot_does_not_guess_the_prior_event_team():
     assert after["prior_event_same"] is None
     assert after["prior_event_opp"] is None
     assert after["is_rebound"] == 0
+
+
+def test_teamless_shot_has_a_null_is_home_in_xg_fields():
+    before = _xg_row(Game(GAME_ID), SHOT)
+    after = _xg_row(_teamless_game(GAME_ID, (SHOT,)), SHOT)
+
+    assert before["is_home"] == 1
+    assert after["is_home"] is None
 
 
 def test_teamless_shot_has_no_team_change_timing(monkeypatch):

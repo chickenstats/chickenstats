@@ -412,13 +412,12 @@ class _GamePBPMixin(_GameBase[FrameT]):
                     }
                 )
             else:
-                # A team event the report gives no team, such as a faceoff with no winner, belongs to
-                # neither team; only the events that never have a team are filed under the home team
-                no_team = event["event"] not in NON_TEAM_EVENTS
+                # An event of neither team, such as a stoppage, or a team event the report gives no team,
+                # such as a faceoff with no winner, has no event team; its score is seen from the home side
                 event.update(
                     {
-                        "event_team": None if no_team else event["home_team"],
-                        "opp_team": None if no_team else event["away_team"],
+                        "event_team": None,
+                        "opp_team": None,
                         "score_state": f"{home_score}v{away_score}",
                         "opp_score_state": f"{away_score}v{home_score}",
                         "score_diff": home_score - away_score,
@@ -816,6 +815,8 @@ class _GamePBPMixin(_GameBase[FrameT]):
             if play["fenwick"]:
                 xg_play = {
                     **play,
+                    # A shot with no team is from neither side
+                    "is_home": None if play["event_team"] is None else play["is_home"],
                     "position": _POSITION_COLLAPSE.get(play.get("player_1_position") or "", "F"),
                     "score_diff": max(-4, min(4, play.get("score_diff") or 0)),
                 }

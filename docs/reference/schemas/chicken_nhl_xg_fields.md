@@ -20,7 +20,7 @@ Returned by `Scraper.xg_fields`, `Game.xg_fields_df`. See [Output schemas](index
 | 7 | `high_danger` | `Int64` | no |  | Whether shot event occurred from high-danger area, e.g., 0 |
 | 8 | `position` | `String` | no |  | Shooter's position: F for any forward, D or G, e.g., F |
 | 9 | `shot_type` | `String` | no |  | Type of shot taken, if event is a shot, e.g., WRIST |
-| 10 | `strength_state` | `String` | no |  | Strength state, e.g., 5vE |
+| 10 | `strength_state` | `String` | no |  | Strength state, from the home team's side for an event with no team, e.g., 5vE |
 | 11 | `event_distance` | `Float64` | yes | feet | Distance from the event to the center of the nearer goal, or of the far goal for a fenwick shot whose reported distance puts it there. Null when the event has no coordinates, e.g., 185.32673849177834 |
 | 12 | `event_angle` | `Float64` | yes | degrees | Angle from the center of the goal to the event, in degrees from 0 to 90, measured from the line through both goals: 0 is straight out in front, 90 is level with the goal line. It uses the same goal as event_distance, and an event behind the goal line gets the angle of its mirror image in front. Null when the event has no coordinates, e.g., 57.52880770915151 |
 | 13 | `coords_x` | `Float64` | yes | feet | x-coordinates where the event occurred, e.g, -96 |
@@ -28,7 +28,7 @@ Returned by `Scraper.xg_fields`, `Game.xg_fields_df`. See [Output schemas](index
 | 15 | `is_rebound` | `Int64` | no |  | Whether the prior event was the shooting team's own shot, miss or blocked attempt, no more than 3 seconds earlier, e.g., 1 |
 | 16 | `rush_attempt` | `Int64` | no |  | Whether the prior event was in the neutral zone, no more than 4 seconds earlier, e.g., 0 |
 | 17 | `is_scramble` | `Int64` | no |  | Whether the prior event was a giveaway or takeaway, 1 to 4 seconds earlier, e.g., 0 |
-| 18 | `is_home` | `Int64` | no |  | Whether event team is home, 0 for an event with no team or of neither team, e.g., 0 |
+| 18 | `is_home` | `Int64` | yes |  | Whether the shooting team is home, null for a shot with no team, e.g., 0 |
 | 19 | `seconds_since_last` | `Float64` | yes | seconds | Seconds since the prior event, null when there is none or it came in the same second, e.g., 3.0 |
 | 20 | `distance_from_last` | `Float64` | yes | feet | Distance between the shot and the prior event, null when there is none or it has no coordinates, e.g., 25.0 |
 | 21 | `play_speed` | `Float64` | yes | feet per second | distance_from_last divided by seconds_since_last, null when either is null, e.g., 8.333333 |

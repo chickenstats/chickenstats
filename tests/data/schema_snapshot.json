@@ -310,7 +310,7 @@
     ["is_rebound", "Int64", false],
     ["rush_attempt", "Int64", false],
     ["is_scramble", "Int64", false],
-    ["is_home", "Int64", false],
+    ["is_home", "Int64", true],
     ["seconds_since_last", "Float64", true],
     ["distance_from_last", "Float64", true],
     ["play_speed", "Float64", true],

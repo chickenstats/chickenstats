@@ -640,7 +640,9 @@ def counted_xg(play_by_play: pl.DataFrame) -> pl.DataFrame:
 
 
 def sums_by(df: pl.DataFrame, key: str, column: str) -> dict:
-    return {team: pytest.approx(total) for team, total in df.group_by(key).agg(pl.col(column).sum()).rows()}
+    # Events of neither team have a null team and count for no one
+    totals = df.filter(pl.col(key).is_not_null()).group_by(key).agg(pl.col(column).sum())
+    return {team: pytest.approx(total) for team, total in totals.rows()}
 
 
 def test_xg_totals_equal_a_direct_sum_in_every_output(fixture_game):

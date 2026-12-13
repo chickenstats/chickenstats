@@ -714,7 +714,7 @@ class XGFields(BaseModel):
     is_rebound: int
     rush_attempt: int
     is_scramble: int
-    is_home: int
+    is_home: int | None = None  # null for a shot with no team
     seconds_since_last: float | None = None
     distance_from_last: float | None = None
     play_speed: float | None = None

@@ -77,8 +77,8 @@ def score_adjust(pbp: DataFrameT, *, backend: str | None = None) -> Any:
     Each goal, shot, miss and block gets the same values the scraper gives it. The weight is the
     shooting team's for its strength state and the home score difference, clipped to -3 to 3,
     so a block with ``teammate_block`` 0 is weighted from the other team's side. A strength
-    state without weights, such as an empty net, keeps the raw count. Every other row keeps the
-    values it has.
+    state without weights, such as an empty net, and a play with no team keep the raw count.
+    Every other row keeps the values it has.
 
     Parameters:
         pbp (DataFrameT): Play-by-play in any backend, with event, event_team, opp_team,
@@ -108,7 +108,8 @@ def score_adjust(pbp: DataFrameT, *, backend: str | None = None) -> Any:
     team = pl.when(shooter_side).then(pl.col("opp_team")).otherwise(pl.col("event_team"))
     keys = df.select(
         _state=pl.when(shooter_side).then(pl.col("opp_strength_state")).otherwise(pl.col("strength_state")),
-        _is_home=(team == pl.col("home_team")).fill_null(False),
+        # A play with no team matches no weights, so it keeps the raw count
+        _is_home=team == pl.col("home_team"),
         _diff=pl.col("home_score_diff").clip(-3, 3).cast(pl.Int64),
     )
     weights = keys.join(_weights_frame(), on=list(_KEYS), how="left", maintain_order="left").drop(_KEYS)

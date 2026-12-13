@@ -286,8 +286,8 @@ def _prepare_pbp(df: pl.DataFrame, level: str) -> tuple[pl.DataFrame, dict[str, 
     df = prepare_xg(df)
     uncovered_xg = _uncovered_xg_seasons(df)
 
-    # An event with no team, such as a faceoff with no winner, counts for neither team but still counts
-    # ice time for both sides, so its stats are zeroed and its time is summed from the home side
+    # An event with no team, such as a stoppage or a faceoff with no winner, counts for neither team but still
+    # counts ice time for both sides, so its stats are zeroed and its time is summed from the home side
     if {"home_team", "away_team"} <= set(df.columns):
         no_team = pl.col("event_team").is_null()
         stat_cols = [c for c in dict.fromkeys([*ON_ICE_FOR, *ON_ICE_AGAINST]) if c in df.columns]

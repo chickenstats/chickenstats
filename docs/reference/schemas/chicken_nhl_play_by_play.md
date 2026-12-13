@@ -21,9 +21,9 @@ Returned by `Scraper.play_by_play`, `Game.play_by_play_df`. See [Output schemas]
 | 8 | `period` | `Int64` | no |  | Period number of the event, e.g., 3 |
 | 9 | `period_seconds` | `Int64` | no | seconds | Time elapsed in the period, in seconds, e.g., 1178 |
 | 10 | `game_seconds` | `Int64` | no | seconds | Time elapsed in the game, in seconds, e.g., 3578 |
-| 11 | `strength_state` | `String` | no |  | Strength state, e.g., 5vE |
-| 12 | `event_team` | `String` | yes |  | Team that performed the action for the event, None for a team event the report gives no team, such as a faceoff with no winner. An event of neither team, such as a stoppage, has the home team, e.g., NSH |
-| 13 | `opp_team` | `String` | yes |  | Opposing team, None for a team event the report gives no team, such as a faceoff with no winner, e.g., CHI |
+| 11 | `strength_state` | `String` | no |  | Strength state, from the home team's side for an event with no team, e.g., 5vE |
+| 12 | `event_team` | `String` | yes |  | Team that performed the action for the event, None for an event of neither team, such as a stoppage or period end, and for a team event the report gives no team, such as a faceoff with no winner, e.g., NSH |
+| 13 | `opp_team` | `String` | yes |  | Opposing team, None for an event of neither team and for a team event the report gives no team, e.g., CHI |
 | 14 | `event` | `String` | no |  | Type of event that occurred, e.g., GOAL |
 | 15 | `description` | `String` | yes |  | Description of the event, e.g., NSH #35 RINNE(1), WRIST, DEF. ZONE, 185 FT. |
 | 16 | `zone` | `String` | yes |  | Zone where the event occurred, relative to the event team, e.g., DEF |
@@ -49,8 +49,8 @@ Returned by `Scraper.play_by_play`, `Game.play_by_play_df`. See [Output schemas]
 | 36 | `player_3_api_id` | `Int64` | yes |  | NHL API ID for player_3, e.g., None |
 | 37 | `player_3_position` | `String` | yes |  | Position player_3 plays, e.g., None |
 | 38 | `player_3_type` | `String` | yes |  | Type of player, e.g., None |
-| 39 | `score_state` | `String` | no |  | Score of the game from event team's perspective, e.g., 4v2 |
-| 40 | `score_diff` | `Int64` | no |  | Score differential from event team's perspective, e.g., 2 |
+| 39 | `score_state` | `String` | no |  | Score of the game from event team's perspective, the home team's for an event with no team, e.g., 4v2 |
+| 40 | `score_diff` | `Int64` | no |  | Score differential from event team's perspective, the home team's for an event with no team, e.g., 2 |
 | 41 | `forwards_percent` | `Float64` | no | share, 0 to 1 | Share of skaters on-ice (excluding goalies) that play forward positions (F, C, L, R), from 0 to 1, e.g., 0.6 |
 | 42 | `opp_forwards_percent` | `Float64` | no | share, 0 to 1 | Share of opposing skaters on-ice (excluding goalies) that play forward positions (F, C, L, R), from 0 to 1, e.g., 0.667 |
 | 43 | `shot_type` | `String` | yes |  | Type of shot taken, if event is a shot, e.g., WRIST |

@@ -22,15 +22,17 @@ def _plays() -> list[dict]:
     states = (*_ELIGIBLE_STRENGTH_STATES, *_DISADVANTAGE_STATES, "5vE", "1v0", None)
     plays = []
     for event, state, opp_state, at_home, diff, teammate_block in itertools.product(
-        ("GOAL", "SHOT", "MISS", "BLOCK", "FAC"), states, ("5v5", "4v5"), (True, False), range(-5, 6), (0, 1)
+        ("GOAL", "SHOT", "MISS", "BLOCK", "FAC"), states, ("5v5", "4v5"), (True, False, None), range(-5, 6), (0, 1)
     ):
+        # None is a play with no team
+        teams = {True: ("NSH", "CHI"), False: ("CHI", "NSH"), None: (None, None)}[at_home]
         counts = dict.fromkeys(COUNTS, 1)
         counts["teammate_block"] = teammate_block
         plays.append(
             {
                 "event": event,
-                "event_team": "NSH" if at_home else "CHI",
-                "opp_team": "CHI" if at_home else "NSH",
+                "event_team": teams[0],
+                "opp_team": teams[1],
                 "home_team": "NSH",
                 "strength_state": state,
                 "opp_strength_state": opp_state,

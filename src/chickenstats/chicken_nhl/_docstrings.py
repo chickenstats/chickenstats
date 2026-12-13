@@ -127,16 +127,15 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "period": ("int", "Period number of the event, e.g., 3"),
     "period_seconds": ("int", "Time elapsed in the period, in seconds, e.g., 1178"),
     "game_seconds": ("int", "Time elapsed in the game, in seconds, e.g., 3578"),
-    "strength_state": ("str", "Strength state, e.g., 5vE"),
+    "strength_state": ("str", "Strength state, from the home team's side for an event with no team, e.g., 5vE"),
     "event_team": (
         "str | None",
-        "Team that performed the action for the event, None for a team event the report gives no team, "
-        "such as a faceoff with no winner. An event of neither team, such as a stoppage, has the home team, "
-        "e.g., NSH",
+        "Team that performed the action for the event, None for an event of neither team, such as a stoppage "
+        "or period end, and for a team event the report gives no team, such as a faceoff with no winner, e.g., NSH",
     ),
     "opp_team": (
         "str | None",
-        "Opposing team, None for a team event the report gives no team, such as a faceoff with no winner, e.g., CHI",
+        "Opposing team, None for an event of neither team and for a team event the report gives no team, e.g., CHI",
     ),
     "event": ("str", "Type of event that occurred, e.g., GOAL"),
     "description": ("str | None", "Description of the event, e.g., NSH #35 RINNE(1), WRIST, DEF. ZONE, 185 FT."),
@@ -172,8 +171,14 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "player_3_api_id": ("int | None", "NHL API ID for player_3, e.g., None"),
     "player_3_position": ("str | None", "Position player_3 plays, e.g., None"),
     "player_3_type": ("str | None", "Type of player, e.g., None"),
-    "score_state": ("str", "Score of the game from event team's perspective, e.g., 4v2"),
-    "score_diff": ("int", "Score differential from event team's perspective, e.g., 2"),
+    "score_state": (
+        "str",
+        "Score of the game from event team's perspective, the home team's for an event with no team, e.g., 4v2",
+    ),
+    "score_diff": (
+        "int",
+        "Score differential from event team's perspective, the home team's for an event with no team, e.g., 2",
+    ),
     "forwards_percent": (
         "float",
         "Share of skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.6",
@@ -535,10 +540,8 @@ _XG_FIELDS: dict[str, tuple[str, str]] = {
     },
     "score_diff": ("int", "Score differential from the shooting team's perspective, clipped to -4 to 4, e.g., 1"),
     "position": ("str", "Shooter's position: F for any forward, D or G, e.g., F"),
-    **{
-        name: _PBP_FIELDS[name]
-        for name in ("strength_state", "event_distance", "event_angle", "coords_x", "coords_y", "is_home")
-    },
+    **{name: _PBP_FIELDS[name] for name in ("strength_state", "event_distance", "event_angle", "coords_x", "coords_y")},
+    "is_home": ("int | None", "Whether the shooting team is home, null for a shot with no team, e.g., 0"),
     "is_rebound": (
         "int",
         "Whether the prior event was the shooting team's own shot, miss or blocked attempt, "
