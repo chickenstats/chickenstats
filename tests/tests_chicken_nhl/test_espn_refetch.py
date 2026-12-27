@@ -163,6 +163,15 @@ class TestGame:
 
 class TestScraper:
     @pytest.fixture
+    def missed_twice(self, espn_down) -> Scraper:
+        """A Scraper whose one game was scraped, then refreshed, while ESPN was down."""
+        scraper = Scraper(ESPN_COORDINATES_GAME_ID, disable_progress_bar=True)
+        _ = scraper.play_by_play
+        scraper.refresh()
+        espn_down.undo()
+        return scraper
+
+    @pytest.fixture
     def missed(self, espn_down) -> Scraper:
         """A Scraper whose one game was scraped while ESPN was down."""
         scraper = Scraper(ESPN_COORDINATES_GAME_ID, disable_progress_bar=True)
@@ -199,3 +208,70 @@ class TestScraper:
         _ = scraper.play_by_play
 
         assert scraper.provisional_games == []
+
+    def test_a_third_miss_in_a_row_is_final_with_a_warning(self, missed_twice, espn_down, caplog):
+        assert missed_twice.provisional_games == [ESPN_COORDINATES_GAME_ID]
+        espn_down.setattr(FETCH, lambda *args: EspnFetch(None, True))
+
+        with pytest.warns(UserWarning, match=rf"3 or more times in a row: \[{ESPN_COORDINATES_GAME_ID}\]") as warned:
+            missed_twice.refresh()
+
+        assert [warning.filename for warning in warned] == [__file__]
+        assert "failed to download 3 times in a row" in caplog.text
+        assert missed_twice.provisional_games == []
+        assert missed_twice.failed_games == []
+        coordinates = shot_coordinates(missed_twice.play_by_play)
+        assert coordinates.null_count() == coordinates.len()
+
+        # A final game is not fetched again
+        espn_down.setattr(FETCH, lambda *args: pytest.fail("ESPN was asked"))
+        missed_twice.refresh()
+
+    def test_a_success_before_the_third_miss_fills_the_coordinates(self, missed_twice):
+        missed_twice.refresh()
+
+        coordinates = shot_coordinates(missed_twice.play_by_play)
+        assert coordinates.null_count() < coordinates.len() / 10
+        assert missed_twice.provisional_games == []
+        assert missed_twice._espn_misses == {}
+
+    def test_a_success_starts_the_count_again(self, missed_twice, espn_down):
+        missed_twice.refresh([ESPN_COORDINATES_GAME_ID])
+        espn_down.setattr(FETCH, lambda *args: EspnFetch(None, True))
+
+        missed_twice.refresh([ESPN_COORDINATES_GAME_ID])
+
+        assert missed_twice._espn_misses == {ESPN_COORDINATES_GAME_ID: 1}
+        assert missed_twice.provisional_games == [ESPN_COORDINATES_GAME_ID]
+
+    def test_the_count_is_kept_with_a_save(self, missed_twice, espn_down, tmp_path):
+        """Misses before a save count toward the third after loading it."""
+        missed_twice.save(tmp_path, name="saved")
+        meta = json.loads((tmp_path / "saved" / "_meta.json").read_text())
+        espn_down.setattr(FETCH, lambda *args: EspnFetch(None, True))
+
+        loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
+        with pytest.warns(UserWarning, match="3 or more times in a row"):
+            loaded.refresh()
+
+        assert meta["espn_misses"] == {str(ESPN_COORDINATES_GAME_ID): 2}
+        assert loaded.provisional_games == []
+        loaded.save(tmp_path, name="final")
+        assert Scraper.load(tmp_path, name="final", disable_progress_bar=True).provisional_games == []
+
+
+class TestCountEspnMiss:
+    def test_misses_count_up_to_the_limit(self):
+        misses: dict[int, int] = {}
+
+        given_up = [_espn.count_espn_miss(misses, 1, True) for _ in range(_espn.MAX_ESPN_MISSES + 1)]
+
+        assert given_up == [False] * (_espn.MAX_ESPN_MISSES - 1) + [True, True]
+        assert misses == {1: _espn.MAX_ESPN_MISSES + 1}
+
+    def test_a_success_clears_the_count_and_no_request_leaves_it(self):
+        misses = {1: 2, 2: 2}
+
+        assert not _espn.count_espn_miss(misses, 1, False)
+        assert not _espn.count_espn_miss(misses, 2, None)
+        assert misses == {2: 2}

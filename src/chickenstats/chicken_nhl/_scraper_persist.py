@@ -166,6 +166,7 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
             "states": states,
             "failed": {str(game_id): sorted(failed) for game_id, failed in self._failed_types.items() if failed},
             "reasons": {str(game_id): reason for game_id, reason in self._failure_reasons.items()},
+            "espn_misses": {str(game_id): count for game_id, count in self._espn_misses.items()},
         }
 
         # Last, so a folder with a record holds every file it names
@@ -201,6 +202,8 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
             reason = meta["reasons"].get(key)
             if reason:
                 self._failure_reasons[game_id] = reason
+
+        self._espn_misses.update({int(key): count for key, count in meta.get("espn_misses", {}).items()})
 
         self._stale.update(self.provisional_games)
 

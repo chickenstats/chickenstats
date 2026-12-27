@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
 from chickenstats.chicken_nhl._aggregation import _GameRows, build_play_by_play_ext
+from chickenstats.chicken_nhl._espn import MAX_ESPN_MISSES, count_espn_miss
 from chickenstats.chicken_nhl._game_core import FINAL_STATE, parse_game_id, warn_unsupported_seasons
 from chickenstats.chicken_nhl.game import Game
 from chickenstats.exceptions import (
@@ -157,6 +158,7 @@ class _ScraperBase(Generic[FrameT]):
         _game_states: dict[int, str]
         _final_types: dict[int, set[str]]
         _stale: set[int]
+        _espn_misses: dict[int, int]
 
         # Aggregated stat frames (from _ScraperCore)
         _ind_stats: pl.DataFrame | None
@@ -257,6 +259,8 @@ class _ScraperCore(_ScraperBase[FrameT]):
         self._game_states: dict[int, str] = {}
         self._final_types: dict[int, set[str]] = {}
         self._stale: set[int] = set()
+        # ESPN misses in a row for each game before 2010-11, so one that keeps missing stops being fetched
+        self._espn_misses: dict[int, int] = {}
 
         self._requests_session: ChickenSession = requests_session or ChickenSession()
 
@@ -442,7 +446,8 @@ class _ScraperCore(_ScraperBase[FrameT]):
             else:
                 game._fetch_api_data()
                 result["game_state"] = game.game_state
-            result["espn_missed"] = game._espn_missed
+            # None when the fetch did not ask ESPN
+            result["espn_missed"] = None if game._espn_fetch is None else game._espn_fetch.missed
             return result
 
         except GameNotStartedError as exc:
@@ -514,6 +519,7 @@ class _ScraperCore(_ScraperBase[FrameT]):
         failed_now: list[int] = []
         not_started_now: list[int] = []
         network_failures: list[int] = []
+        espn_given_up: list[int] = []
 
         # The session lives as long as the Scraper
         with ChickenProgress(disable=self.disable_progress_bar, transient=self.transient_progress_bar) as progress:
@@ -533,8 +539,12 @@ class _ScraperCore(_ScraperBase[FrameT]):
                     self._game_states[game_id] = result["game_state"]
                     self._stale.discard(game_id)
                     # Not final until fetched at OFF, with ESPN's coordinates if it needs them
+                    espn_missed = result.get("espn_missed")
+                    if count_espn_miss(self._espn_misses, game_id, espn_missed):
+                        espn_given_up.append(game_id)
+                        espn_missed = False
                     final_types = self._final_types.setdefault(game_id, set())
-                    if result["game_state"] == FINAL_STATE and not result.get("espn_missed"):
+                    if result["game_state"] == FINAL_STATE and not espn_missed:
                         final_types.update(frames)
                     else:
                         final_types.difference_update(frames)
@@ -578,6 +588,14 @@ class _ScraperCore(_ScraperBase[FrameT]):
             warnings.warn(
                 f"Failed to scrape {len(failed_now)} game(s): {failed_now}. "
                 "Access scraper.failed_games for the full list and scraper.failure_reasons for why.",
+                UserWarning,
+                stacklevel=_user_stacklevel(),
+            )
+        if espn_given_up:
+            warnings.warn(
+                f"ESPN's coordinates for {len(espn_given_up)} game(s) failed to download {MAX_ESPN_MISSES} or more "
+                f"times in a row: {espn_given_up}. They are kept without coordinates and are final; "
+                "refresh(game_ids) fetches them again.",
                 UserWarning,
                 stacklevel=_user_stacklevel(),
             )

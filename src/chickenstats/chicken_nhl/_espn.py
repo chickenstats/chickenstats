@@ -7,7 +7,8 @@ including the idea of matching tied events on the player, comes from the Evolvin
 
 These are undocumented ESPN endpoints that can change without notice, so every function here returns nothing
 instead of raising: a game without coordinates is still a game. A request that failed is reported as a miss,
-though, so a Scraper keeps the game provisional and fetches it again instead of losing its coordinates for good.
+though, so a Scraper keeps the game provisional and fetches it again instead of losing its coordinates for good,
+until it has missed ``MAX_ESPN_MISSES`` times in a row.
 
 Coordinates are passed on as ESPN gives them. Evolving-Hockey's 2007-09 rescale is left out because it moves
 shots away from the distances in the NHL's own reports, by up to two feet depending on the end of the rink.
@@ -57,6 +58,9 @@ _FAILURES = (RequestException, ValueError, KeyError, TypeError, AttributeError)
 # Pause between a game's two ESPN requests
 _REQUEST_GAP = 0.5
 
+# Misses in a row after which a Scraper keeps a game without ESPN's coordinates instead of fetching it again
+MAX_ESPN_MISSES = 3
+
 # ESPN's game IDs by date, then by home and away team, so each date's scoreboard is requested once. Only dates
 # before 2010-11 are looked up, so it holds a few hundred dates at most
 _SCOREBOARDS: dict[str, dict[tuple[str, str], str]] = {}
@@ -72,6 +76,35 @@ class EspnFetch(NamedTuple):
 
     summary: dict | None
     missed: bool
+
+
+def count_espn_miss(misses: dict[int, int], game_id: int, missed: bool | None) -> bool:
+    """Count a game's ESPN misses in a row in misses, and return whether the game should stop being fetched again.
+
+    A download that worked clears the count, and ``None``, for a fetch that did not ask ESPN, leaves it as it is.
+    From the ``MAX_ESPN_MISSES``th miss in a row on, the game is kept without coordinates, which is logged.
+
+    Parameters:
+        misses: Misses in a row by game ID, changed in place.
+        game_id: The game that was fetched.
+        missed: Whether its ESPN download missed, as ``EspnFetch.missed`` has it, or ``None`` if not asked.
+    """
+    if missed is None:
+        return False
+    if not missed:
+        misses.pop(game_id, None)
+        return False
+
+    misses[game_id] = misses.get(game_id, 0) + 1
+    if misses[game_id] < MAX_ESPN_MISSES:
+        return False
+
+    logger.warning(
+        "Game %s: ESPN's coordinates failed to download %s times in a row, so it is kept without them",
+        game_id,
+        misses[game_id],
+    )
+    return True
 
 
 def _fetch_json(session: ChickenSession, url: str, params: dict) -> tuple[dict | None, bool]:
