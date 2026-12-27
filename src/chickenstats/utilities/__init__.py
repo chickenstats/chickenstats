@@ -13,6 +13,7 @@ Exports:
     Coordinates:   norm_coords
     Directories:   charts_directory, data_directory
     Styles:        add_cs_mplstyles
+    Columns:       column_catalog
 """
 
 from chickenstats.utilities.utilities import (
@@ -27,6 +28,7 @@ from chickenstats.utilities.utilities import (
     charts_directory,
     add_cs_mplstyles,
 )
+from chickenstats.utilities.catalog import column_catalog
 from chickenstats.utilities.enums import AggLevel, Backend, FORWARDS, Position, Zone
 from chickenstats.utilities.types import DataFrameT
 
@@ -46,6 +48,7 @@ __all__ = [
     "Zone",
     "add_cs_mplstyles",
     "charts_directory",
+    "column_catalog",
     "data_directory",
     "norm_coords",
     "track",

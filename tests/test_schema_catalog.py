@@ -1,14 +1,18 @@
-"""The schema reference pages and the schema snapshot match the package's schemas.
+"""The schema reference pages, the schema snapshot and the column catalog match the package's schemas.
 
-scripts/schema_catalog.py writes both from the schema dictionaries the package validates its
+scripts/schema_catalog.py writes all three from the schema dictionaries the package validates its
 output with. A change to a column fails here until the script rewrites them, so the change
 shows up in the diff of the commit that makes it.
 """
 
+import json
 import runpy
 from pathlib import Path
 
 import pytest
+
+from chickenstats import __version__
+from chickenstats.utilities import column_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,6 +25,37 @@ FIX = "run `python scripts/schema_catalog.py --write` and commit the result"
 def test_snapshot_matches_the_schemas():
     assert catalog["SNAPSHOT"].read_text(encoding="utf-8") == catalog["snapshot"](), (
         f"the schema snapshot is out of date; {FIX}"
+    )
+
+
+def test_packaged_catalog_matches_the_schemas():
+    assert catalog["CATALOG"].read_text(encoding="utf-8") == catalog["catalog"](), (
+        f"the column catalog is out of date; {FIX}"
+    )
+
+
+def test_column_catalog_returns_the_packaged_catalog():
+    packaged = json.loads(catalog["catalog"]())
+    returned = column_catalog()
+    assert returned["catalog_version"] == catalog["CATALOG_VERSION"]
+    assert returned["chickenstats_version"] == __version__
+    assert returned["frames"] == packaged["frames"]
+    assert list(returned["frames"]) == [frame.key for frame in FRAMES]
+
+
+def test_column_catalog_returns_a_copy():
+    column_catalog()["frames"].clear()
+    assert column_catalog()["frames"]
+
+
+def test_column_catalog_describes_a_column_by_its_frame():
+    frames = column_catalog()["frames"]
+    descriptions = {
+        key: {column["name"]: column["description"] for column in columns} for key, columns in frames.items()
+    }
+    shared = set(descriptions["chicken_nhl.play_by_play"]) & set(descriptions["chicken_nhl.shifts"])
+    assert any(
+        descriptions["chicken_nhl.play_by_play"][name] != descriptions["chicken_nhl.shifts"][name] for name in shared
     )
 
 

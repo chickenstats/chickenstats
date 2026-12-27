@@ -1,10 +1,11 @@
-"""Build the schema reference pages and the schema snapshot from the package's schemas.
+"""Build the schema reference pages, the schema snapshot and the column catalog from the package's schemas.
 
 Each output frame has a page under docs/reference/schemas/ listing its columns in order, with
-dtype, nullability, unit and description, and an entry in tests/data/schema_snapshot.json. Both
-are written from the schema dictionaries the package validates its output with, and the
-descriptions come from the docstring registries. test_schema_catalog.py fails when either is out
-of date, and the frame tests fail when a frame's output differs from the snapshot, so a change to
+dtype, nullability, unit and description, an entry in tests/data/schema_snapshot.json, and an
+entry in the column catalog the package ships, which `chickenstats.utilities.column_catalog`
+returns. All three are written from the schema dictionaries the package validates its output
+with, and the descriptions come from the docstring registries. test_schema_catalog.py fails when
+any of them is out of date, and the frame tests fail when a frame's output differs from the snapshot, so a change to
 a column has to be made here, on purpose.
 
     uv run python scripts/schema_catalog.py          # list what is out of date
@@ -35,6 +36,10 @@ from chickenstats.evolving_hockey import _validation_schema as eh_schema
 ROOT = Path(__file__).resolve().parents[1]
 PAGES_DIR = ROOT / "docs" / "reference" / "schemas"
 SNAPSHOT = ROOT / "tests" / "data" / "schema_snapshot.json"
+CATALOG = ROOT / "src" / "chickenstats" / "utilities" / "column_catalog.json"
+
+# Raise when the shape of the catalog changes, so a reader can tell which shape it has
+CATALOG_VERSION = 1
 
 Descriptions = Mapping[str, tuple[str, str]]
 # The schemas hold both dtype classes (pl.Int64) and instances (pl.List(pl.String))
@@ -524,9 +529,27 @@ def snapshot() -> str:
     return "{\n" + ",\n".join(blocks) + "\n}\n"
 
 
+def catalog() -> str:
+    """The column catalog: each frame's columns with dtype, nullability, unit and description."""
+    frames = {
+        frame.key: [
+            {
+                "name": column.name,
+                "dtype": str(column.dtype),
+                "nullable": column.nullable,
+                "unit": column.unit,
+                "description": column.description,
+            }
+            for column in columns(frame)
+        ]
+        for frame in FRAMES
+    }
+    return json.dumps({"catalog_version": CATALOG_VERSION, "frames": frames}, indent=2, ensure_ascii=False) + "\n"
+
+
 def outdated() -> dict[Path, str]:
     """Every file whose checked-in text differs from what this script writes."""
-    wanted = {**pages(), SNAPSHOT: snapshot()}
+    wanted = {**pages(), SNAPSHOT: snapshot(), CATALOG: catalog()}
     return {
         path: text for path, text in wanted.items() if not path.exists() or path.read_text(encoding="utf-8") != text
     }
