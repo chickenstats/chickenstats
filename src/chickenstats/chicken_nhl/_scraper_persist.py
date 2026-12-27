@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import contextlib
+import itertools
 import json
 import os
-import shutil
 import warnings
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -18,7 +20,7 @@ from chickenstats.chicken_nhl._scraper_core import (
     _user_stacklevel,
     normalize_game_ids,
 )
-from chickenstats.exceptions import SaveFormatError
+from chickenstats.exceptions import InvalidInputError, SaveFormatError
 from chickenstats.utilities.enums import Backend
 from chickenstats.utilities.types import FrameT
 from chickenstats.utilities.utilities import data_directory
@@ -32,9 +34,6 @@ if TYPE_CHECKING:
 SAVE_FORMAT = 8
 
 _META_FILE = "_meta.json"
-
-# Parquet files are written here first, so a save that stops partway leaves the earlier save loadable
-_STAGING_DIR = ".saving"
 
 
 def _split_by_game(frame: pl.DataFrame) -> dict[int, pl.DataFrame]:
@@ -53,72 +52,126 @@ def _replace_file(path: Path, write: Callable[[Path], object]) -> None:
         temporary.unlink(missing_ok=True)
 
 
-class _ScraperPersistMixin(_ScraperBase[FrameT]):
-    def save(self, path: str | Path | None = None) -> Path:
-        """Save all currently-scraped raw data to disk as parquet files.
+def _check_name(name: object) -> str:
+    """Return name if it can name a save's folder, which is one folder inside the save path."""
+    if not isinstance(name, str) or name in ("", ".", "..") or Path(name).name != name or "\\" in name:
+        raise InvalidInputError(
+            f"A save's name must be the name of one folder, without a path separator, not {name!r}",
+            obj=name,
+            object_type="name",
+        )
+    return name
 
-        Writes one parquet file per data type, then ``_meta.json``, which records each game's types and row
-        counts, whether it was final, and its failures. A save replaces an earlier one in the same directory.
-        The parquet files are written to a staging directory first, so a save that fails while writing them
-        leaves the earlier save as it was.
+
+def _claim_folder(base: Path, name: str | None, overwrite: bool) -> Path:
+    """Create the folder a save writes to and return it.
+
+    Without a name, the folder is named for the time of the save, with a number added if a save already has
+    that name.
+
+    Raises:
+        FileExistsError: If name already holds something and overwrite is False.
+    """
+    if name is None:
+        base.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        for count in itertools.count(1):
+            folder = base / (stamp if count == 1 else f"{stamp}_{count}")
+            with contextlib.suppress(FileExistsError):
+                folder.mkdir()
+                return folder
+
+    folder = base / _check_name(name)
+    base.mkdir(parents=True, exist_ok=True)
+    if folder.exists() and not folder.is_dir():
+        raise FileExistsError(f"{folder} is a file, so a save cannot be named {name!r}")
+    try:
+        folder.mkdir(exist_ok=overwrite)
+    except FileExistsError:
+        raise FileExistsError(
+            f"A save named {name!r} already exists in {base}. Pass overwrite=True to replace it, or choose "
+            "another name."
+        ) from None
+
+    # The record goes first, so a replacement that stops partway is never read as the save it replaced
+    (folder / _META_FILE).unlink(missing_ok=True)
+    for key in _SCRAPE_REGISTRY:
+        (folder / f"{key}.parquet").unlink(missing_ok=True)
+    return folder
+
+
+class _ScraperPersistMixin(_ScraperBase[FrameT]):
+    def save(self, path: str | Path | None = None, *, name: str | None = None, overwrite: bool = False) -> Path:
+        """Save all currently-scraped raw data to its own folder, as parquet files.
+
+        Writes one parquet file per data type to ``<path>/<name>/``, then ``_meta.json``, which records each
+        game's types and row counts, whether it was final, its failures and its ESPN misses. The record is
+        written last, so a save that stops partway leaves a folder that
+        [`load()`][chickenstats.chicken_nhl.scraper.Scraper.load] refuses, and every other save as it was.
 
         Parameters:
             path (str | Path | None):
-                Directory to save into. Created if it doesn't exist. Defaults to
+                Directory that holds the save's folder. Created if it doesn't exist. Defaults to
                 ``data_directory()`` (``./data`` in the current working directory).
+            name (str | None):
+                Name of the save's folder inside ``path``, which ``load()`` takes to read it. Defaults to the
+                date and time of the save, such as ``"2026-12-12_14-03-09"``, with ``_2``, ``_3`` and so on
+                added if that name is taken.
+            overwrite (bool):
+                Replace a save that already has ``name``. Default ``False``. Files in the folder that a save
+                does not write are left alone.
 
         Returns:
-            Path: The directory the data was saved to.
+            Path: The save's folder. Its name is the ``name`` to pass to ``load()``.
+
+        Raises:
+            FileExistsError: If a save, or anything else, already has ``name`` in ``path`` and ``overwrite`` is
+                ``False``.
+            InvalidInputError: If ``name`` is not the name of one folder, such as one with a path separator.
 
         Examples:
             >>> from chickenstats.chicken_nhl import Scraper
             >>> scraper = Scraper([2023020001, 2023020002])
             >>> pbp = scraper.play_by_play
-            >>> save_path = scraper.save("my_scrape")
+            >>> folder = scraper.save("my_scrapes", name="opening_night")
+
+            Save again under the same name
+            >>> folder = scraper.save("my_scrapes", name="opening_night", overwrite=True)
         """
-        target = Path(path) if path is not None else data_directory()
-        target.mkdir(parents=True, exist_ok=True)
-        staging = target / _STAGING_DIR
-        shutil.rmtree(staging, ignore_errors=True)
-        staging.mkdir()
+        base = Path(path) if path is not None else data_directory()
+        folder = _claim_folder(base, name, overwrite)
 
-        try:
-            types: dict[str, list[int]] = {}
-            rows: dict[str, dict[str, int]] = {}
-            for key, spec in _SCRAPE_REGISTRY.items():
-                stored: dict[int, pl.DataFrame] = getattr(self, spec.attr)
-                if stored:
-                    self._concat_stored(stored, spec.schema).write_parquet(staging / f"{key}.parquet")
-                    types[key] = [game_id for game_id in self.game_ids if game_id in stored]
-                    rows[key] = {str(game_id): stored[game_id].height for game_id in types[key]}
+        types: dict[str, list[int]] = {}
+        rows: dict[str, dict[str, int]] = {}
+        for key, spec in _SCRAPE_REGISTRY.items():
+            stored: dict[int, pl.DataFrame] = getattr(self, spec.attr)
+            if stored:
+                self._concat_stored(stored, spec.schema).write_parquet(folder / f"{key}.parquet")
+                types[key] = [game_id for game_id in self.game_ids if game_id in stored]
+                rows[key] = {str(game_id): stored[game_id].height for game_id in types[key]}
 
-            # A game is OFF only once every type is
-            states = {
-                str(game_id): state
-                for game_id, state in self._game_states.items()
-                if state != FINAL_STATE or self._fetched_final(game_id)
-            }
-            meta = {
-                "format": SAVE_FORMAT,
-                "version": __version__,
-                "backend": self._backend,
-                "game_ids": list(self.game_ids),
-                "types": types,
-                "rows": rows,
-                "states": states,
-                "failed": {str(game_id): sorted(failed) for game_id, failed in self._failed_types.items() if failed},
-                "reasons": {str(game_id): reason for game_id, reason in self._failure_reasons.items()},
-            }
+        # A game is OFF only once every type is
+        states = {
+            str(game_id): state
+            for game_id, state in self._game_states.items()
+            if state != FINAL_STATE or self._fetched_final(game_id)
+        }
+        meta = {
+            "format": SAVE_FORMAT,
+            "version": __version__,
+            "backend": self._backend,
+            "game_ids": list(self.game_ids),
+            "types": types,
+            "rows": rows,
+            "states": states,
+            "failed": {str(game_id): sorted(failed) for game_id, failed in self._failed_types.items() if failed},
+            "reasons": {str(game_id): reason for game_id, reason in self._failure_reasons.items()},
+        }
 
-            # Every file is written, so the earlier save stops being loadable only while they are moved in
-            (target / _META_FILE).unlink(missing_ok=True)
-            for key in types:
-                os.replace(staging / f"{key}.parquet", target / f"{key}.parquet")
-            _replace_file(target / _META_FILE, lambda file: file.write_text(json.dumps(meta, indent=2)))
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
+        # Last, so a folder with a record holds every file it names
+        _replace_file(folder / _META_FILE, lambda file: file.write_text(json.dumps(meta, indent=2)))
 
-        return target
+        return folder
 
     def _apply_saved(self, path: Path, meta: dict) -> None:
         """Populate ``self`` with the frames, states and failures that ``save()`` wrote to path."""
@@ -215,22 +268,26 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
         cls,
         path: str | Path | None = None,
         *,
+        name: str,
         game_ids: list | None = None,
         disable_progress_bar: bool = False,
         transient_progress_bar: bool = False,
         backend: Backend | Literal["pandas", "polars", "pyarrow", "narwhals"] | None = None,
         requests_session: ChickenSession | None = None,
     ) -> Self:
-        """Load a Scraper from data previously written by [`save()`][chickenstats.chicken_nhl.scraper.Scraper.save].
+        """Load a Scraper from a save written by [`save()`][chickenstats.chicken_nhl.scraper.Scraper.save].
 
         Saved games are marked as scraped, except a game that was not final when it was saved, which is
         fetched again on its next scrape. ``game_ids`` that were not saved are added and scraped on next
-        access.
+        access. Loading only reads: it writes nothing to disk.
 
         Parameters:
             path (str | Path | None):
-                Directory previously written by [`save()`][chickenstats.chicken_nhl.scraper.Scraper.save].
-                Defaults to ``data_directory()``, where ``save()`` writes by default.
+                Directory that holds the save's folder, as passed to
+                [`save()`][chickenstats.chicken_nhl.scraper.Scraper.save]. Defaults to ``./data`` in the current
+                working directory, where ``save()`` writes by default.
+            name (str):
+                Name of the save's folder inside ``path``, which is the name of the folder ``save()`` returned.
             game_ids (list | None):
                 Additional game IDs to scrape beyond what was saved. Defaults to ``None``
                 (only the saved games).
@@ -248,10 +305,13 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
             Scraper: A new instance with the saved data pre-loaded.
 
         Raises:
-            FileNotFoundError: If path holds no save.
+            FileNotFoundError: If the folder holds no save, as when it does not exist or a save stopped before
+                it finished.
+            InvalidInputError: If ``name`` is not the name of one folder, such as one with a path separator.
             SaveFormatError: If the save was written in another format, such as by chickenstats before 1.9.0, a
                 saved file does not have the columns and types this version writes, or a saved game is missing
-                rows, as when a save did not finish.
+                rows. Also if ``path`` holds a save written by chickenstats 1.9.7 or earlier, which put its files
+                directly in ``path`` rather than in a named folder.
 
         Warns:
             UserWarning: If another version of chickenstats wrote the save, since a later release can change
@@ -259,17 +319,28 @@ class _ScraperPersistMixin(_ScraperBase[FrameT]):
 
         Examples:
             >>> from chickenstats.chicken_nhl import Scraper
-            >>> scraper = Scraper.load("my_scrape")
+            >>> scraper = Scraper.load("my_scrapes", name="opening_night")
             >>> pbp = scraper.play_by_play  # no network calls for already-saved games
 
             Extend with new games — only the new ones get scraped
-            >>> scraper = Scraper.load("my_scrape", game_ids=[2023020003])
+            >>> scraper = Scraper.load("my_scrapes", name="opening_night", game_ids=[2023020003])
             >>> pbp = scraper.play_by_play
         """
-        source = Path(path) if path is not None else data_directory()
+        base = Path(path) if path is not None else Path.cwd() / "data"
+        source = base / _check_name(name)
         file = source / _META_FILE
         if not file.exists():
-            raise FileNotFoundError(f"No chickenstats save in {source}")
+            if (base / _META_FILE).exists():
+                raise SaveFormatError(
+                    f"{base} holds a save written by chickenstats 1.9.7 or earlier, which put its files directly "
+                    "in the directory. Saves are now kept in named folders, save(path, name=...) and "
+                    "load(path, name=...), and the old layout cannot be read. Scrape those games again.",
+                    path=base,
+                )
+            raise FileNotFoundError(
+                f"No chickenstats save in {source}. A save that stopped before it finished leaves no record "
+                "and cannot be loaded."
+            )
 
         meta = json.loads(file.read_text())
         if meta.get("format") != SAVE_FORMAT:

@@ -31,7 +31,7 @@ for year in years:
     scraper.play_by_play.write_csv(SAVE_FOLDER / "pbp" / f"pbp_{year}.csv")
 
     # Keep the raw data, so Scraper.load can rebuild the aggregations without scraping again
-    scraper.save(SAVE_FOLDER / "scrapes" / str(year))
+    scraper.save(SAVE_FOLDER / "scrapes", name=str(year))
 
     # Game-level stats, split by strength state
     scraper.prep_stats()

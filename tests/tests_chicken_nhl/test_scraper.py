@@ -976,9 +976,9 @@ class TestGameIds:
     def test_load_normalizes_the_game_ids_it_adds(self, tmp_path):
         scraper = Scraper([2023020001], disable_progress_bar=True)
         _ = scraper.play_by_play
-        path = scraper.save(tmp_path / "cache")
+        scraper.save(tmp_path, name="cache")
 
-        loaded = Scraper.load(path, game_ids=["2023020002", 2023020001.0], disable_progress_bar=True)
+        loaded = Scraper.load(tmp_path, name="cache", game_ids=["2023020002", 2023020001.0], disable_progress_bar=True)
 
         assert loaded.game_ids == [2023020001, 2023020002]
 
@@ -1069,9 +1069,9 @@ class TestFailedGames:
         with self.failing_play_by_play(), pytest.warns(UserWarning):
             scraper = Scraper([2023020001], disable_progress_bar=True)
             _ = scraper.play_by_play
-        path = scraper.save(tmp_path / "cache")
+        scraper.save(tmp_path, name="cache")
 
-        loaded = Scraper.load(path, disable_progress_bar=True)
+        loaded = Scraper.load(tmp_path, name="cache", disable_progress_bar=True)
         assert loaded.failed_games == [2023020001]
 
         assert loaded.play_by_play.height == 781
@@ -1166,10 +1166,10 @@ class TestGameState:
         with patch.object(requests.Session, "get", self.served_as("FINAL", requested)):
             saved = Scraper([2023020001], disable_progress_bar=True)
             _ = saved.play_by_play
-            saved.save(tmp_path / "saved")
+            saved.save(tmp_path, name="saved")
         with patch.object(requests.Session, "get", self.served_as("OFF", requested)):
             requested.clear()
-            scraper = Scraper.load(tmp_path / "saved", disable_progress_bar=True)
+            scraper = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
             play_by_play = scraper.play_by_play
 
         assert self.html_requests(requested) > 0
@@ -1214,7 +1214,7 @@ class TestGameState:
         with patch.object(requests.Session, "get", self.served_as("OFF", requested)):
             _ = scraper.html_events
             provisional = not scraper._is_final(2023020001)
-            scraper.save(tmp_path / "saved")
+            scraper.save(tmp_path, name="saved")
             saved = json.loads((tmp_path / "saved" / "_meta.json").read_text())["states"].get("2023020001")
 
             requested.clear()
@@ -1408,7 +1408,8 @@ def test_loaded_scraper_keeps_the_play_by_play_order(tmp_path):
     """The on-ice players aren't saved, so a loaded Scraper reads them from the report again."""
     scraper = Scraper(2023020001, disable_progress_bar=True)
     _ = scraper.html_events
-    loaded = Scraper.load(scraper.save(tmp_path / "cache"), disable_progress_bar=True)
+    scraper.save(tmp_path, name="cache")
+    loaded = Scraper.load(tmp_path, name="cache", disable_progress_bar=True)
 
     assert loaded.play_by_play.equals(Scraper(2023020001, disable_progress_bar=True).play_by_play)
 

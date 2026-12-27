@@ -1,4 +1,6 @@
 import json
+import re
+from datetime import datetime
 from unittest.mock import patch
 
 import polars as pl
@@ -15,8 +17,9 @@ class TestScraperPersist:
         scraper = Scraper(game_ids=[2023020001], disable_progress_bar=True)
         _ = scraper.play_by_play
 
-        save_path = scraper.save(tmp_path / "saved")
+        save_path = scraper.save(tmp_path, name="saved")
 
+        assert save_path == tmp_path / "saved"
         assert (save_path / "_meta.json").exists()
         assert (save_path / "play_by_play.parquet").exists()
 
@@ -24,10 +27,10 @@ class TestScraperPersist:
         """load() reproduces the same play_by_play data without re-scraping."""
         scraper = Scraper(game_ids=[2023020001], disable_progress_bar=True)
         original = scraper.play_by_play
-        save_path = scraper.save(tmp_path / "saved")
+        scraper.save(tmp_path, name="saved")
 
         with patch("requests.Session.get", side_effect=AssertionError("should not hit the network")):
-            loaded = Scraper.load(save_path, disable_progress_bar=True)
+            loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
             reloaded = loaded.play_by_play
 
         assert isinstance(reloaded, pl.DataFrame)
@@ -50,10 +53,10 @@ class TestScraperPersist:
         ]
         scraper = Scraper(game_ids=[2023020001], disable_progress_bar=True)
         originals = {name: getattr(scraper, name) for name in names}
-        save_path = scraper.save(tmp_path / "saved")
+        scraper.save(tmp_path, name="saved")
 
         with patch("requests.Session.get", side_effect=AssertionError("should not hit the network")):
-            loaded = Scraper.load(save_path, disable_progress_bar=True)
+            loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
             reloaded = {name: getattr(loaded, name) for name in names}
 
         for name in names:
@@ -64,9 +67,9 @@ class TestScraperPersist:
         """load(..., game_ids=[...]) merges new IDs in without touching the saved ones."""
         scraper = Scraper(game_ids=[2023020001], disable_progress_bar=True)
         _ = scraper.play_by_play
-        save_path = scraper.save(tmp_path / "saved")
+        scraper.save(tmp_path, name="saved")
 
-        loaded = Scraper.load(save_path, game_ids=[2023020002], disable_progress_bar=True)
+        loaded = Scraper.load(tmp_path, name="saved", game_ids=[2023020002], disable_progress_bar=True)
 
         assert loaded.game_ids == [2023020001, 2023020002]
         assert 2023020001 in loaded._play_by_play
@@ -88,8 +91,8 @@ class TestScraperPersist:
             _ = scraper.play_by_play
         assert 2023029999 in scraper.failed_games
 
-        save_path = scraper.save(tmp_path / "saved")
-        loaded = Scraper.load(save_path, disable_progress_bar=True)
+        scraper.save(tmp_path, name="saved")
+        loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
 
         assert 2023029999 in loaded.failed_games
 
@@ -98,70 +101,162 @@ class TestScraperPersist:
         monkeypatch.chdir(tmp_path)
         scraper = Scraper(game_ids=[2023020001], disable_progress_bar=True)
         original = scraper.play_by_play
-        scraper.save()
+        name = scraper.save().name
 
         with patch("requests.Session.get", side_effect=AssertionError("should not hit the network")):
-            loaded = Scraper.load(disable_progress_bar=True).play_by_play
+            loaded = Scraper.load(name=name, disable_progress_bar=True).play_by_play
 
         assert loaded.shape == original.shape
 
     def test_save_default_path_uses_data_directory(self, tmp_path, monkeypatch):
-        """save() with no path defaults to data_directory() under the cwd."""
+        """save() with no path or name saves to a folder named for the time, under data_directory()."""
         monkeypatch.chdir(tmp_path)
         scraper = Scraper(game_ids=[2023020001], disable_progress_bar=True)
         _ = scraper.play_by_play
 
         save_path = scraper.save()
 
-        assert save_path == tmp_path / "data"
+        assert save_path.parent == tmp_path / "data"
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}", save_path.name)
         assert (save_path / "_meta.json").exists()
 
     def test_each_game_comes_back_as_its_own_frames(self, tmp_path):
         """A save of two games loads each game's own rows, play_by_play_ext included, with no request."""
         scraper = Scraper([2023020001, 2023020015], disable_progress_bar=True)
         _ = scraper.play_by_play_ext
-        save_path = scraper.save(tmp_path / "saved")
+        scraper.save(tmp_path, name="saved")
 
         with patch("requests.Session.get", side_effect=AssertionError("should not hit the network")):
-            loaded = Scraper.load(save_path, disable_progress_bar=True)
+            loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
 
         for game_id in (2023020001, 2023020015):
             assert loaded._play_by_play[game_id].equals(scraper._play_by_play[game_id])
             assert loaded._play_by_play_ext[game_id].equals(scraper._play_by_play_ext[game_id])
         assert loaded.game_states == scraper.game_states
 
-    def test_a_second_save_replaces_the_first(self, tmp_path):
-        """Saving into a directory that holds an earlier save leaves only the new Scraper's games."""
-        save_path = tmp_path / "saved"
+    def test_a_second_save_with_the_same_name_raises(self, tmp_path):
+        """A save never replaces another one unless asked to, and the first stays as it was."""
+        first = Scraper([2023020001], disable_progress_bar=True)
+        _ = first.api_events
+        first.save(tmp_path, name="saved")
+        second = Scraper([2023020015], disable_progress_bar=True)
+        _ = second.api_events
+
+        with pytest.raises(FileExistsError, match="overwrite=True"):
+            second.save(tmp_path, name="saved")
+
+        assert Scraper.load(tmp_path, name="saved", disable_progress_bar=True).game_ids == [2023020001]
+
+    def test_a_name_that_holds_anything_raises(self, tmp_path):
+        """A folder that is not a save is never written into without overwrite=True."""
+        (tmp_path / "taken").mkdir()
+        scraper = Scraper([2023020001], disable_progress_bar=True)
+        _ = scraper.api_events
+
+        with pytest.raises(FileExistsError):
+            scraper.save(tmp_path, name="taken")
+
+        assert list((tmp_path / "taken").iterdir()) == []
+
+    def test_overwrite_replaces_the_save(self, tmp_path):
+        """overwrite=True leaves only the new Scraper's games and files, and files a save does not write."""
         both = Scraper([2023020001, 2023020015], disable_progress_bar=True)
         _ = both.play_by_play
-        both.save(save_path)
+        save_path = both.save(tmp_path, name="saved")
+        (save_path / "notes.txt").write_text("mine")
         one = Scraper([2023020015], disable_progress_bar=True)
         _ = one.api_events
-        one.save(save_path)
 
-        loaded = Scraper.load(save_path, disable_progress_bar=True)
+        assert one.save(tmp_path, name="saved", overwrite=True) == save_path
+        loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
 
         assert loaded.game_ids == [2023020015]
         assert loaded._play_by_play == {}
         assert list(loaded._api_events) == [2023020015]
+        assert not (save_path / "play_by_play.parquet").exists()
+        assert (save_path / "notes.txt").read_text() == "mine"
+
+    def test_overwrite_makes_a_new_save_too(self, tmp_path):
+        scraper = Scraper([2023020001], disable_progress_bar=True)
+        _ = scraper.api_events
+
+        assert scraper.save(tmp_path, name="saved", overwrite=True) == tmp_path / "saved"
+
+    def test_generated_names_do_not_collide(self, tmp_path, monkeypatch):
+        """Saves in the same second get their own folders, numbered after the first."""
+        from chickenstats.chicken_nhl import _scraper_persist
+
+        class Frozen(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 12, 14, 3, 9)
+
+        monkeypatch.setattr(_scraper_persist, "datetime", Frozen)
+        scraper = Scraper([2023020001], disable_progress_bar=True)
+        _ = scraper.api_events
+
+        names = [scraper.save(tmp_path).name for _ in range(3)]
+
+        assert names == ["2026-12-12_14-03-09", "2026-12-12_14-03-09_2", "2026-12-12_14-03-09_3"]
+        assert all(Scraper.load(tmp_path, name=name, disable_progress_bar=True).game_ids for name in names)
+
+    @pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a\\b", 5])
+    def test_a_name_that_is_not_one_folder_raises(self, tmp_path, name):
+        from chickenstats.exceptions import InvalidInputError
+
+        scraper = Scraper([2023020001], disable_progress_bar=True)
+
+        with pytest.raises(InvalidInputError, match="name of one folder"):
+            scraper.save(tmp_path, name=name)
+        with pytest.raises(InvalidInputError, match="name of one folder"):
+            Scraper.load(tmp_path, name=name)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_save_in_the_old_layout_is_refused(self, tmp_path, scraped_scraper):
+        """A save from 1.9.7 or earlier, with its files directly in the directory, raises naming the change."""
+        from chickenstats.exceptions import SaveFormatError
+
+        save_path = scraped_scraper().save(tmp_path, name="saved")
+        for file in save_path.iterdir():
+            file.rename(tmp_path / file.name)
+
+        with pytest.raises(SaveFormatError, match=r"1\.9\.7 or earlier.*named folders") as error:
+            Scraper.load(tmp_path, name="saved")
+
+        assert error.value.path == tmp_path
+
+    def test_load_writes_nothing(self, tmp_path, monkeypatch):
+        """load() only reads: a load with no path does not create ./data, and a loaded save is left as it was."""
+        monkeypatch.chdir(tmp_path)
+
+        with pytest.raises(FileNotFoundError, match="No chickenstats save"):
+            Scraper.load(name="saved")
+        assert list(tmp_path.iterdir()) == []
+
+        scraper = Scraper([2023020001], disable_progress_bar=True)
+        _ = scraper.api_events
+        save_path = scraper.save(name="saved")
+        before = {file.name: file.stat().st_mtime_ns for file in save_path.iterdir()}
+
+        Scraper.load(name="saved", disable_progress_bar=True)
+
+        assert {file.name: file.stat().st_mtime_ns for file in save_path.iterdir()} == before
 
     def test_a_recovered_game_is_saved_without_its_failure(self, tmp_path):
         """A game that failed, was saved, then scraped after load() is saved again with no failure (ts-14)."""
         from test_failed_reports import failing
 
-        save_path = tmp_path / "saved"
         with patch.object(requests.Session, "get", failing("PL", 404)), pytest.warns(UserWarning):
             failed = Scraper([2023020001], disable_progress_bar=True)
             _ = failed.play_by_play
-        failed.save(save_path)
-        recovered = Scraper.load(save_path, disable_progress_bar=True)
+        failed.save(tmp_path, name="saved")
+        recovered = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
         assert recovered.failed_games == [2023020001]
         recovered.refresh()
-        recovered.save(save_path)
+        recovered.save(tmp_path, name="saved", overwrite=True)
 
         with patch("requests.Session.get", side_effect=AssertionError("should not hit the network")):
-            reread = Scraper.load(save_path, disable_progress_bar=True)
+            reread = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
             play_by_play = reread.play_by_play
 
         assert reread.failed_games == []
@@ -172,12 +267,12 @@ class TestScraperPersist:
         """A save written by another chickenstats version loads, and warns at the caller (C1)."""
         saved = Scraper([2023020001], disable_progress_bar=True)
         _ = saved.api_events
-        save_path = saved.save(tmp_path / "saved")
+        save_path = saved.save(tmp_path, name="saved")
         meta = json.loads((save_path / "_meta.json").read_text())
         (save_path / "_meta.json").write_text(json.dumps({**meta, "version": "1.9.0rc1"}))
 
         with pytest.warns(UserWarning, match=r"saved by chickenstats 1\.9\.0rc1, not .*refresh\(\)") as warned:
-            scraper = Scraper.load(save_path, disable_progress_bar=True)
+            scraper = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
 
         assert 2023020001 in scraper._api_events
         assert [warning.filename for warning in warned] == [__file__]
@@ -197,7 +292,7 @@ class TestScraperPersist:
         pl.DataFrame({"game_id": [2023020001]}).write_parquet(save_path / "play_by_play.parquet")
 
         with pytest.raises(SaveFormatError, match="Scrape those games again"):
-            Scraper.load(save_path)
+            Scraper.load(tmp_path, name="saved")
 
     def test_load_passes_its_session_to_the_scraper(self, tmp_path):
         from chickenstats.utilities import ChickenSession
@@ -206,11 +301,17 @@ class TestScraperPersist:
         _ = scraper.api_events
         session = ChickenSession()
 
-        assert Scraper.load(scraper.save(tmp_path / "saved"), requests_session=session)._requests_session is session
+        scraper.save(tmp_path, name="saved")
+
+        assert Scraper.load(tmp_path, name="saved", requests_session=session)._requests_session is session
 
     def test_a_directory_with_no_save_raises(self, tmp_path):
         with pytest.raises(FileNotFoundError, match="No chickenstats save"):
-            Scraper.load(tmp_path)
+            Scraper.load(tmp_path, name="saved")
+
+    def test_load_requires_a_name(self, tmp_path):
+        with pytest.raises(TypeError):
+            Scraper.load(tmp_path)  # ty: ignore[no-matching-overload]
 
     def test_a_failed_write_keeps_the_earlier_file(self, tmp_path):
         """A file is written under a temporary name and swapped in, so a failed write leaves the old one (N54)."""

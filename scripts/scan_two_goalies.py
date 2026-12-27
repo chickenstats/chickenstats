@@ -74,7 +74,10 @@ def main() -> int:
 
     session = ChickenSession(max_requests_per_second=args.rate)
     if args.load:
-        scrapers = [Scraper.load(path, disable_progress_bar=True, requests_session=session) for path in args.load]
+        scrapers = [
+            Scraper.load(path.parent, name=path.name, disable_progress_bar=True, requests_session=session)
+            for path in args.load
+        ]
     else:
         ids = game_ids_to_scan(args, session)
         scrapers = [Scraper(ids, disable_progress_bar=True, requests_session=session)]

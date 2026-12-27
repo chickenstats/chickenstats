@@ -107,7 +107,8 @@ def test_a_failed_game_has_a_reason_and_a_warning_at_the_caller(caplog, tmp_path
             _ = scraper.play_by_play
 
     reason = scraper.failure_reasons[GAME_ID]
-    reloaded = Scraper.load(scraper.save(tmp_path / "saved"), disable_progress_bar=True).failure_reasons
+    scraper.save(tmp_path, name="saved")
+    reloaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True).failure_reasons
     scraper.refresh([GAME_ID])
 
     assert reason.startswith("ReportUnavailableError: ") and "PL (HTTP 404)" in reason

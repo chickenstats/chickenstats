@@ -106,8 +106,8 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
         >>> team_stats = scraper.prep_team_stats(level="season").team_stats
 
         Save scraped data to disk, then reload it later without re-scraping
-        >>> scraper.save("my_scrape")
-        >>> scraper = Scraper.load("my_scrape")
+        >>> scraper.save("my_scrapes", name="opening_night")
+        >>> scraper = Scraper.load("my_scrapes", name="opening_night")
         >>> pbp = scraper.play_by_play  # no network calls for already-saved games
 
     """
@@ -181,6 +181,7 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
             cls,
             path: str | Path | None = None,
             *,
+            name: str,
             game_ids: list | None = None,
             disable_progress_bar: bool = False,
             transient_progress_bar: bool = False,
@@ -193,6 +194,7 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
             cls,
             path: str | Path | None = None,
             *,
+            name: str,
             game_ids: list | None = None,
             disable_progress_bar: bool = False,
             transient_progress_bar: bool = False,
@@ -205,6 +207,7 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
             cls,
             path: str | Path | None = None,
             *,
+            name: str,
             game_ids: list | None = None,
             disable_progress_bar: bool = False,
             transient_progress_bar: bool = False,
@@ -217,6 +220,7 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
             cls,
             path: str | Path | None = None,
             *,
+            name: str,
             game_ids: list | None = None,
             disable_progress_bar: bool = False,
             transient_progress_bar: bool = False,
@@ -229,6 +233,7 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
             cls,
             path: str | Path | None = None,
             *,
+            name: str,
             game_ids: list | None = None,
             disable_progress_bar: bool = False,
             transient_progress_bar: bool = False,
@@ -240,6 +245,7 @@ class Scraper(_ScraperCore[FrameT], _ScraperRawMixin[FrameT], _ScraperStatsMixin
             cls,
             path: str | Path | None = None,
             *,
+            name: str,
             game_ids: list | None = None,
             disable_progress_bar: bool = False,
             transient_progress_bar: bool = False,

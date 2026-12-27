@@ -7,7 +7,6 @@ from unittest.mock import patch
 import polars as pl
 import pytest
 
-from chickenstats.chicken_nhl import _scraper_persist
 from chickenstats.chicken_nhl._scraper_core import _SCRAPE_REGISTRY
 from chickenstats.chicken_nhl._scraper_persist import SAVE_FORMAT
 from chickenstats.chicken_nhl.scraper import Scraper
@@ -32,10 +31,14 @@ def schema_hash() -> str:
     return hashlib.sha256(json.dumps(schemas).encode()).hexdigest()
 
 
+def load(folder):
+    return Scraper.load(folder.parent, name=folder.name, disable_progress_bar=True)
+
+
 @pytest.fixture
 def save_path(scraped_scraper, tmp_path):
     """A save of game 2023020001 with every type scraped."""
-    return scraped_scraper().save(tmp_path / "saved")
+    return scraped_scraper().save(tmp_path, name="saved")
 
 
 def test_save_format_matches_the_saved_schemas():
@@ -52,7 +55,7 @@ def test_a_save_missing_columns_is_refused(save_path):
     frame.drop(frame.columns[-1]).write_parquet(file)
 
     with pytest.raises(SaveFormatError, match=rf"xg_fields\.parquet .*missing {frame.columns[-1]}") as error:
-        Scraper.load(save_path, disable_progress_bar=True)
+        load(save_path)
 
     assert error.value.path == save_path
 
@@ -64,7 +67,7 @@ def test_a_save_with_other_types_is_refused(save_path):
     frame.with_columns(pl.col("game_id").cast(pl.String)).write_parquet(file)
 
     with pytest.raises(SaveFormatError, match=r"api_events\.parquet .*types or order differ"):
-        Scraper.load(save_path, disable_progress_bar=True)
+        load(save_path)
 
 
 def test_a_game_missing_from_a_file_is_refused(save_path):
@@ -73,14 +76,14 @@ def test_a_game_missing_from_a_file_is_refused(save_path):
     pl.read_parquet(file).clear().write_parquet(file)
 
     with pytest.raises(SaveFormatError, match=rf"0 rows for game {GAME_ID}, not the \d+ saved"):
-        Scraper.load(save_path, disable_progress_bar=True)
+        load(save_path)
 
 
 def test_a_missing_file_is_refused(save_path):
     (save_path / "shifts.parquet").unlink()
 
     with pytest.raises(SaveFormatError, match=r"shifts\.parquet is missing"):
-        Scraper.load(save_path, disable_progress_bar=True)
+        load(save_path)
 
 
 def test_a_save_without_row_counts_still_loads(save_path, scraped_scraper):
@@ -89,60 +92,60 @@ def test_a_save_without_row_counts_still_loads(save_path, scraped_scraper):
     del meta["rows"]
     (save_path / "_meta.json").write_text(json.dumps(meta))
 
-    loaded = Scraper.load(save_path, disable_progress_bar=True)
+    loaded = load(save_path)
 
     assert loaded._play_by_play[GAME_ID].equals(scraped_scraper()._play_by_play[GAME_ID])
 
 
-def test_a_save_that_fails_while_writing_keeps_the_earlier_save(save_path, scraped_scraper):
-    """A save that stops while writing its files leaves the earlier save loadable and whole."""
+def stopped_on_second_write(scraper, *args, **kwargs):
+    """Save scraper, stopping as its second parquet file is written."""
+    writes = 0
+    write_parquet = pl.DataFrame.write_parquet
+
+    def fail_on_second_write(frame, file, *write_args, **write_kwargs):
+        nonlocal writes
+        writes += 1
+        if writes == 2:
+            raise OSError("disk full")
+        return write_parquet(frame, file, *write_args, **write_kwargs)
+
+    with patch.object(pl.DataFrame, "write_parquet", fail_on_second_write), pytest.raises(OSError, match="disk full"):
+        scraper.save(*args, **kwargs)
+
+
+def test_a_save_that_stops_partway_leaves_other_saves_loadable(save_path, scraped_scraper, tmp_path):
+    """A save that stops while writing its files is not loaded, and every other save loads whole."""
     earlier = scraped_scraper()
     later = Scraper([GAME_ID, 2023020002], disable_progress_bar=True)
     later._api_events[2023020002] = pl.DataFrame(schema=_SCRAPE_REGISTRY["api_events"].schema)
     later._play_by_play[2023020002] = pl.DataFrame(schema=_SCRAPE_REGISTRY["play_by_play"].schema)
     later._shifts[GAME_ID] = earlier._shifts[GAME_ID]
-    writes = 0
-    write_parquet = pl.DataFrame.write_parquet
 
-    def fail_on_second_write(frame, file, *args, **kwargs):
-        nonlocal writes
-        writes += 1
-        if writes == 2:
-            raise OSError("disk full")
-        return write_parquet(frame, file, *args, **kwargs)
-
-    with patch.object(pl.DataFrame, "write_parquet", fail_on_second_write), pytest.raises(OSError, match="disk full"):
-        later.save(save_path)
-
-    loaded = Scraper.load(save_path, disable_progress_bar=True)
+    stopped_on_second_write(later, tmp_path, name="later")
+    loaded = load(save_path)
 
     assert loaded.game_ids == [GAME_ID]
     assert loaded._play_by_play[GAME_ID].equals(earlier._play_by_play[GAME_ID])
-    assert not (save_path / ".saving").exists()
+    assert not (tmp_path / "later" / "_meta.json").exists()
+    with pytest.raises(FileNotFoundError, match="No chickenstats save"):
+        load(tmp_path / "later")
 
 
-def test_a_save_that_stops_while_moving_files_is_not_loaded(save_path, scraped_scraper):
-    """A save that stops while moving its files into place raises on load instead of loading games as 0 rows."""
+def test_an_overwrite_that_stops_partway_is_not_loaded(save_path):
+    """An overwrite that stops partway raises on load instead of loading the new files as the old save."""
     later = Scraper([2023020002], disable_progress_bar=True)
     later._api_events[2023020002] = pl.DataFrame(schema=_SCRAPE_REGISTRY["api_events"].schema)
     later._play_by_play[2023020002] = pl.DataFrame(schema=_SCRAPE_REGISTRY["play_by_play"].schema)
-    moves = 0
-    replace = _scraper_persist.os.replace
 
-    def fail_on_second_move(source, destination):
-        nonlocal moves
-        moves += 1
-        if moves == 2:
-            raise OSError("interrupted")
-        return replace(source, destination)
-
-    with patch.object(_scraper_persist.os, "replace", fail_on_second_move), pytest.raises(OSError):
-        later.save(save_path)
+    stopped_on_second_write(later, save_path.parent, name=save_path.name, overwrite=True)
 
     with pytest.raises(FileNotFoundError, match="No chickenstats save"):
-        Scraper.load(save_path, disable_progress_bar=True)
-    assert not (save_path / ".saving").exists()
+        load(save_path)
 
 
-def test_a_finished_save_leaves_no_staging_directory(save_path):
-    assert sorted(path.name for path in save_path.iterdir() if path.name.startswith(".")) == []
+def test_a_save_writes_only_its_files(save_path):
+    """The record and one parquet file per saved type, and nothing staged beside them."""
+    names = sorted(path.name for path in save_path.iterdir())
+
+    assert names == sorted(["_meta.json", *(f"{key}.parquet" for key in _SCRAPE_REGISTRY)])
+    assert [path.name for path in save_path.parent.iterdir()] == ["saved"]

@@ -86,11 +86,11 @@ def scraper_frames() -> None:
 
 
 def scraper_load() -> None:
-    assert_type(Scraper.load("saved", backend="polars").play_by_play, pl.DataFrame)
-    assert_type(Scraper.load("saved", backend="pandas").play_by_play, pd.DataFrame)
-    assert_type(Scraper.load("saved", backend="pyarrow").play_by_play, pa.Table)
-    assert_type(Scraper.load("saved", backend="narwhals").play_by_play, NarwhalsFrame)
-    assert_type(Scraper.load("saved"), Scraper[Any])
+    assert_type(Scraper.load("saved", name="saved", backend="polars").play_by_play, pl.DataFrame)
+    assert_type(Scraper.load("saved", name="saved", backend="pandas").play_by_play, pd.DataFrame)
+    assert_type(Scraper.load("saved", name="saved", backend="pyarrow").play_by_play, pa.Table)
+    assert_type(Scraper.load("saved", name="saved", backend="narwhals").play_by_play, NarwhalsFrame)
+    assert_type(Scraper.load("saved", name="saved"), Scraper[Any])
 
 
 def backend_known_only_at_runtime(backend: Backend) -> None:

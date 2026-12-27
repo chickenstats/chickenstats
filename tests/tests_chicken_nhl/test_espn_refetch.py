@@ -185,9 +185,9 @@ class TestScraper:
         assert missed.xg_fields.height > 0
 
     def test_a_saved_miss_is_fetched_again_after_loading(self, missed, tmp_path):
-        missed.save(tmp_path)
+        missed.save(tmp_path, name="saved")
 
-        loaded = Scraper.load(tmp_path, disable_progress_bar=True)
+        loaded = Scraper.load(tmp_path, name="saved", disable_progress_bar=True)
 
         assert loaded.provisional_games == [ESPN_COORDINATES_GAME_ID]
         coordinates = shot_coordinates(loaded.play_by_play)

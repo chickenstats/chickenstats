@@ -180,12 +180,14 @@ def club_rows(club: dict) -> tuple[pl.DataFrame, pl.DataFrame]:
 def scrape(game_ids: list[int], session: ChickenSession, save_dir: Path | None, quiet: bool) -> Scraper:
     """Scrape the games, or load them from an earlier run's save directory."""
     if save_dir is not None and (save_dir / "_meta.json").exists():
-        return Scraper.load(save_dir, game_ids=game_ids, disable_progress_bar=quiet, requests_session=session)
+        return Scraper.load(
+            save_dir.parent, name=save_dir.name, game_ids=game_ids, disable_progress_bar=quiet, requests_session=session
+        )
 
     scraper = Scraper(game_ids, disable_progress_bar=quiet, requests_session=session)
     _ = scraper.play_by_play
     if save_dir is not None:
-        scraper.save(save_dir)
+        scraper.save(save_dir.parent, name=save_dir.name)
     return scraper
 
 
