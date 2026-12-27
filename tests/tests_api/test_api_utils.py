@@ -1,6 +1,6 @@
 import pytest
 
-from chickenstats.api._api_utils import _to_choice_list, _to_int_list, _to_season_list, _to_str_list
+from chickenstats.api._api_utils import _kept_columns, _to_choice_list, _to_int_list, _to_season_list, _to_str_list
 from chickenstats.exceptions import InvalidInputError
 
 
@@ -54,3 +54,13 @@ class TestToChoiceList:
 
         assert raised.value.obj == ["EV", "5v5"]
         assert isinstance(raised.value, ValueError)
+
+
+def test_kept_columns_split_comma_separated_fields():
+    assert _kept_columns(["game_id, eh_id", "player"], "download_game_stats") == {"game_id", "eh_id", "player"}
+
+
+def test_each_download_keeps_its_own_default_columns():
+    assert _kept_columns(None, "download_game_stats") == {"player", "eh_id", "game_date"}
+    assert _kept_columns(None, "download_game_lines") == {"game_date"}
+    assert _kept_columns(None, "download_rapm") == frozenset()

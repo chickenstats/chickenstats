@@ -65,21 +65,25 @@ def _sdk_params(api_cls, method_name: str) -> set[str]:
 # -----------------------------------------------------------------------------
 
 _LIMIT_CASES = [
-    pytest.param(chickenstats_api.PlayByPlayApi, "read_pbp", PBP_MAX_LIMIT, id="pbp"),
-    pytest.param(chickenstats_api.StatsApi, "read_game_stats", STATS_MAX_LIMIT, id="game_stats"),
-    pytest.param(chickenstats_api.StatsApi, "read_season_stats", STATS_MAX_LIMIT, id="season_stats"),
-    pytest.param(chickenstats_api.TeamStatsApi, "read_game_team_stats", STATS_MAX_LIMIT, id="game_team_stats"),
-    pytest.param(chickenstats_api.TeamStatsApi, "read_season_team_stats", STATS_MAX_LIMIT, id="season_team_stats"),
-    pytest.param(chickenstats_api.LinesApi, "read_game_lines", STATS_MAX_LIMIT, id="game_lines"),
-    pytest.param(chickenstats_api.LinesApi, "read_season_lines", STATS_MAX_LIMIT, id="season_lines"),
-    pytest.param(chickenstats_api.RapmApi, "read_rapm", STATS_MAX_LIMIT, id="rapm"),
-    pytest.param(chickenstats_api.InferenceApi, "read_pred_goal", PRED_GOAL_MAX_LIMIT, id="pred_goal"),
-    pytest.param(chickenstats_api.LiveApi, "read_live_pbp", STATS_MAX_LIMIT, id="live_pbp"),
-    pytest.param(chickenstats_api.RostersApi, "read_rosters", RAW_MAX_LIMIT, id="rosters"),
-    pytest.param(chickenstats_api.ShiftsApi, "read_shifts", RAW_MAX_LIMIT, id="shifts"),
-    pytest.param(chickenstats_api.ChangesApi, "read_changes", RAW_MAX_LIMIT, id="changes"),
-    pytest.param(chickenstats_api.GamesApi, "read_games", RAW_MAX_LIMIT, id="games"),
-    pytest.param(chickenstats_api.PlayersApi, "read_players", RAW_MAX_LIMIT, id="players"),
+    pytest.param(chickenstats_api.PlayByPlayApi, "read_pbp_with_http_info", PBP_MAX_LIMIT, id="pbp"),
+    pytest.param(chickenstats_api.StatsApi, "read_game_stats_with_http_info", STATS_MAX_LIMIT, id="game_stats"),
+    pytest.param(chickenstats_api.StatsApi, "read_season_stats_with_http_info", STATS_MAX_LIMIT, id="season_stats"),
+    pytest.param(
+        chickenstats_api.TeamStatsApi, "read_game_team_stats_with_http_info", STATS_MAX_LIMIT, id="game_team_stats"
+    ),
+    pytest.param(
+        chickenstats_api.TeamStatsApi, "read_season_team_stats_with_http_info", STATS_MAX_LIMIT, id="season_team_stats"
+    ),
+    pytest.param(chickenstats_api.LinesApi, "read_game_lines_with_http_info", STATS_MAX_LIMIT, id="game_lines"),
+    pytest.param(chickenstats_api.LinesApi, "read_season_lines_with_http_info", STATS_MAX_LIMIT, id="season_lines"),
+    pytest.param(chickenstats_api.RapmApi, "read_rapm_with_http_info", STATS_MAX_LIMIT, id="rapm"),
+    pytest.param(chickenstats_api.InferenceApi, "read_pred_goal_with_http_info", PRED_GOAL_MAX_LIMIT, id="pred_goal"),
+    pytest.param(chickenstats_api.LiveApi, "read_live_pbp_with_http_info", STATS_MAX_LIMIT, id="live_pbp"),
+    pytest.param(chickenstats_api.RostersApi, "read_rosters_with_http_info", RAW_MAX_LIMIT, id="rosters"),
+    pytest.param(chickenstats_api.ShiftsApi, "read_shifts_with_http_info", RAW_MAX_LIMIT, id="shifts"),
+    pytest.param(chickenstats_api.ChangesApi, "read_changes_with_http_info", RAW_MAX_LIMIT, id="changes"),
+    pytest.param(chickenstats_api.GamesApi, "read_games_with_http_info", RAW_MAX_LIMIT, id="games"),
+    pytest.param(chickenstats_api.PlayersApi, "read_players_with_http_info", RAW_MAX_LIMIT, id="players"),
     pytest.param(chickenstats_api.PlayByPlayApi, "read_pbp_game_ids", IDS_MAX_LIMIT, id="pbp_game_ids"),
     pytest.param(chickenstats_api.PlayByPlayApi, "read_pbp_play_ids", IDS_MAX_LIMIT, id="pbp_play_ids"),
     pytest.param(chickenstats_api.StatsApi, "read_stats_game_ids", IDS_MAX_LIMIT, id="stats_game_ids"),
@@ -88,9 +92,10 @@ _LIMIT_CASES = [
     pytest.param(chickenstats_api.RostersApi, "read_roster_game_ids", IDS_MAX_LIMIT, id="roster_game_ids"),
 ]
 
-# Kwargs api.py passes to each SDK method (limit and offset are always internal).
+# Kwargs api.py passes to each SDK method (limit and offset are always internal). A download calls the
+# _with_http_info twin, which takes the same parameters and also returns the raw body.
 _WRAPPER_KWARGS: dict[str, set[str]] = {
-    "read_pbp": {
+    "read_pbp_with_http_info": {
         "season",
         "sessions",
         "game_id",
@@ -103,7 +108,7 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "with_total",
         "after",
     },
-    "read_game_stats": {
+    "read_game_stats_with_http_info": {
         "season",
         "sessions",
         "game_id",
@@ -118,7 +123,7 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "opposition",
         "level",
     },
-    "read_season_stats": {
+    "read_season_stats_with_http_info": {
         "season",
         "sessions",
         "player",
@@ -131,7 +136,7 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "teammates",
         "opposition",
     },
-    "read_game_team_stats": {
+    "read_game_team_stats_with_http_info": {
         "season",
         "sessions",
         "game_id",
@@ -141,8 +146,15 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "score_state",
         "level",
     },
-    "read_season_team_stats": {"season", "sessions", "team", "opp_team", "strength_state", "score_state"},
-    "read_game_lines": {
+    "read_season_team_stats_with_http_info": {
+        "season",
+        "sessions",
+        "team",
+        "opp_team",
+        "strength_state",
+        "score_state",
+    },
+    "read_game_lines_with_http_info": {
         "season",
         "sessions",
         "game_id",
@@ -154,7 +166,7 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "linemates",
         "opposition",
     },
-    "read_season_lines": {
+    "read_season_lines_with_http_info": {
         "season",
         "sessions",
         "team",
@@ -164,14 +176,14 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
         "linemates",
         "opposition",
     },
-    "read_rapm": {"season", "sessions", "api_id", "player", "team", "situation"},
-    "read_pred_goal": {"season", "sessions", "game_id"},
-    "read_live_pbp": {"game_id"},
-    "read_rosters": {"game_id", "api_id", "team"},
-    "read_shifts": {"season", "sessions", "game_id", "api_id", "team", "period"},
-    "read_changes": {"season", "sessions", "game_id", "event_team", "period"},
-    "read_games": {"season", "sessions", "team"},
-    "read_players": {"name", "api_id", "eh_id"},
+    "read_rapm_with_http_info": {"season", "sessions", "api_id", "player", "team", "situation"},
+    "read_pred_goal_with_http_info": {"season", "sessions", "game_id"},
+    "read_live_pbp_with_http_info": {"game_id"},
+    "read_rosters_with_http_info": {"game_id", "api_id", "team"},
+    "read_shifts_with_http_info": {"season", "sessions", "game_id", "api_id", "team", "period"},
+    "read_changes_with_http_info": {"season", "sessions", "game_id", "event_team", "period"},
+    "read_games_with_http_info": {"season", "sessions", "team"},
+    "read_players_with_http_info": {"name", "api_id", "eh_id"},
     "read_pbp_game_ids": {"season", "sessions", "with_total", "after"},
     "read_pbp_play_ids": {"season", "sessions", "game_id", "with_total", "after"},
     "read_stats_game_ids": {"season", "sessions", "with_total", "after"},
@@ -179,6 +191,21 @@ _WRAPPER_KWARGS: dict[str, set[str]] = {
     "read_lines_game_ids": {"season", "sessions", "with_total", "after"},
     "read_roster_game_ids": {"with_total", "after"},
 }
+
+# Every download also passes fields, and these also pass include
+_TAKES_INCLUDE = {
+    "read_pbp_with_http_info",
+    "read_game_stats_with_http_info",
+    "read_season_stats_with_http_info",
+    "read_game_team_stats_with_http_info",
+    "read_game_lines_with_http_info",
+    "read_rosters_with_http_info",
+    "read_shifts_with_http_info",
+    "read_changes_with_http_info",
+}
+for _name in _WRAPPER_KWARGS:
+    if _name.endswith("_with_http_info"):
+        _WRAPPER_KWARGS[_name] |= {"fields", "include"} if _name in _TAKES_INCLUDE else {"fields"}
 
 
 # -----------------------------------------------------------------------------

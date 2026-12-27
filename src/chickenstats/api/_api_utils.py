@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from chickenstats.api._api_constants import DEFAULT_COLUMNS
 from chickenstats.exceptions import InvalidInputError
 
 
@@ -77,3 +78,38 @@ def _to_choice_list(name: str, v: list | str | None, choices: tuple[str, ...]) -
             f"{name} must be one of {', '.join(choices)}, not {', '.join(map(str, unknown))}", obj=v, object_type=name
         )
     return values
+
+
+def _kept_columns(fields: list[str] | None, method: str) -> frozenset[str]:
+    """Return the columns a download keeps even when every row is null.
+
+    Parameters:
+        fields: The columns the caller asked for, each value one name or several comma-separated, or ``None``
+            for every column.
+        method: The download's name, such as ``"download_game_stats"``.
+
+    Returns:
+        The asked-for columns, or else that download's default columns, such as ``player`` and ``game_date``.
+    """
+    if not fields:
+        return DEFAULT_COLUMNS.get(method, frozenset())
+
+    return frozenset(name.strip() for value in fields for name in value.split(","))
+
+
+def _refuse_include(method: str, include: list | str | None) -> None:
+    """Refuse ``include`` on a download whose route adds no records to its rows.
+
+    Parameters:
+        method: The download's name, for the error.
+        include: The raw ``include`` value.
+
+    Raises:
+        InvalidInputError: *include* is not empty.
+    """
+    if include:
+        raise InvalidInputError(
+            f"{method} takes no include, since its route adds no player or game columns",
+            obj=include,
+            object_type="include",
+        )

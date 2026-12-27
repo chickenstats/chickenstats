@@ -1,3 +1,4 @@
+import inspect
 import json
 import os
 from types import SimpleNamespace
@@ -18,6 +19,8 @@ except ImportError:
         pd = None
     HAS_PANDAS = False
 
+from chickenstats_api import ApiResponse
+from chickenstats_api.models import GamePublic
 from chickenstats_api.exceptions import (
     ApiException,
     BadRequestException,
@@ -26,7 +29,7 @@ from chickenstats_api.exceptions import (
     UnprocessableEntityException,
 )
 
-from chickenstats.api.api import APIError, ChickenStats, ChickenUser, _api_errors, _tier_cap, _unbounded
+from chickenstats.api.api import APIError, ChickenStats, ChickenUser, _api_errors, _page_rows, _tier_cap, _unbounded
 from chickenstats.exceptions import APIDownloadError, InvalidInputError, UnsupportedBackendError
 
 
@@ -36,13 +39,13 @@ from chickenstats.exceptions import APIDownloadError, InvalidInputError, Unsuppo
 
 
 def _make_page(data, total, has_next):
-    """Fake paginated response matching the chickenstats_api response shape."""
+    """Fake response of an SDK _with_http_info method: the paginated page, and the raw body carrying its rows."""
     page = MagicMock()
     page.data = data
     page.total = total
     page.count = len(data)
     page.has_next = has_next
-    return page
+    return ApiResponse(status_code=200, data=page, raw_data=json.dumps({"data": data}).encode())
 
 
 API_ENV_VARS = ["CHICKENSTATS_API_TOKEN", "CHICKENSTATS_API_HOST"]
@@ -384,7 +387,7 @@ class TestPageErrors:
 
     def test_a_cursor_read_steps_down_and_keeps_its_cursor(self, cs):
         pages = [self._tier_error(1000), _make_page([{"a": 1}], -1, True), _make_page([{"a": 2}], -1, False)]
-        pages[1].next_cursor = "2023020001:1"
+        pages[1].data.next_cursor = "2023020001:1"
         api_method = MagicMock(side_effect=pages)
 
         result = cs._fetch_paginated(
@@ -750,12 +753,12 @@ def test_method_options_are_keyword_only(cs, call):
 @pytest.mark.parametrize(
     "method, api_cls, sdk_method",
     [
-        ("download_game_stats", "StatsApi", "read_game_stats"),
-        ("download_season_stats", "StatsApi", "read_season_stats"),
-        ("download_game_team_stats", "TeamStatsApi", "read_game_team_stats"),
-        ("download_season_team_stats", "TeamStatsApi", "read_season_team_stats"),
-        ("download_game_lines", "LinesApi", "read_game_lines"),
-        ("download_season_lines", "LinesApi", "read_season_lines"),
+        ("download_game_stats", "StatsApi", "read_game_stats_with_http_info"),
+        ("download_season_stats", "StatsApi", "read_season_stats_with_http_info"),
+        ("download_game_team_stats", "TeamStatsApi", "read_game_team_stats_with_http_info"),
+        ("download_season_team_stats", "TeamStatsApi", "read_season_team_stats_with_http_info"),
+        ("download_game_lines", "LinesApi", "read_game_lines_with_http_info"),
+        ("download_season_lines", "LinesApi", "read_season_lines_with_http_info"),
     ],
 )
 def test_strengths_and_score_reach_the_query(cs, method, api_cls, sdk_method):
@@ -770,7 +773,7 @@ def test_strengths_and_score_reach_the_query(cs, method, api_cls, sdk_method):
 
 def test_strengths_reach_the_play_by_play_query(cs):
     with patch("chickenstats.api.api.chickenstats_api.PlayByPlayApi") as MockApi:
-        read = MockApi.return_value.read_pbp
+        read = MockApi.return_value.read_pbp_with_http_info
         read.return_value = _make_page([{"a": 1}], total=1, has_next=False)
         cs.download_pbp(strengths=["5v5", "4v4"], disable_progress_bar=True)
 
@@ -789,7 +792,7 @@ _DOWNLOADS = [
     (
         "download_pbp",
         "PlayByPlayApi",
-        "read_pbp",
+        "read_pbp_with_http_info",
         {"season": 2023, "game_id": "2023020001", "event": "GOAL", "player_1": FORSBERG, "goalie": "JUUSE SAROS"},
         {"season": [20232024], "game_id": [2023020001], "event": ["GOAL"], "player_1": [FORSBERG]},
         10_000,
@@ -797,7 +800,7 @@ _DOWNLOADS = [
     (
         "download_game_stats",
         "StatsApi",
-        "read_game_stats",
+        "read_game_stats_with_http_info",
         {"season": 2023, "player": FORSBERG, "eh_id": "FILIP.FORSBERG", "api_id": 8476887, "level": "period"},
         {"season": [20232024], "player": [FORSBERG], "eh_id": ["FILIP.FORSBERG"], "api_id": [8476887]},
         25_000,
@@ -805,7 +808,7 @@ _DOWNLOADS = [
     (
         "download_season_stats",
         "StatsApi",
-        "read_season_stats",
+        "read_season_stats_with_http_info",
         {"season": 20232024, "team": NSH, "teammates": True, "opposition": True},
         {"season": [20232024], "team": [NSH], "teammates": True, "opposition": True},
         25_000,
@@ -813,7 +816,7 @@ _DOWNLOADS = [
     (
         "download_game_team_stats",
         "TeamStatsApi",
-        "read_game_team_stats",
+        "read_game_team_stats_with_http_info",
         {"season": "2023", "team": NSH, "opp_team": "TBL"},
         {"season": [20232024], "team": [NSH], "opp_team": ["TBL"]},
         25_000,
@@ -821,7 +824,7 @@ _DOWNLOADS = [
     (
         "download_season_team_stats",
         "TeamStatsApi",
-        "read_season_team_stats",
+        "read_season_team_stats_with_http_info",
         {"season": [2023, 20242025], "sessions": "P"},
         {"season": [20232024, 20242025], "sessions": ["P"]},
         25_000,
@@ -829,7 +832,7 @@ _DOWNLOADS = [
     (
         "download_game_lines",
         "LinesApi",
-        "read_game_lines",
+        "read_game_lines_with_http_info",
         {"season": 2023, "game_id": 2023020001},
         {"season": [20232024], "game_id": [2023020001]},
         25_000,
@@ -837,7 +840,7 @@ _DOWNLOADS = [
     (
         "download_season_lines",
         "LinesApi",
-        "read_season_lines",
+        "read_season_lines_with_http_info",
         {"season": 2023, "team": NSH},
         {"season": [20232024], "team": [NSH]},
         25_000,
@@ -845,7 +848,7 @@ _DOWNLOADS = [
     (
         "download_rapm",
         "RapmApi",
-        "read_rapm",
+        "read_rapm_with_http_info",
         {"season": 2024, "sessions": "R", "api_id": 8476887, "name": FORSBERG, "team": NSH, "situation": "EV"},
         {
             "season": [20242025],
@@ -860,16 +863,23 @@ _DOWNLOADS = [
     (
         "download_pred_goal",
         "InferenceApi",
-        "read_pred_goal",
+        "read_pred_goal_with_http_info",
         {"season": 2024, "sessions": "R", "game_id": 2024020001},
         {"season": [20242025], "sessions": ["R"], "game_id": [2024020001]},
         25_000,
     ),
-    ("download_live_pbp", "LiveApi", "read_live_pbp", {"game_id": "2024021000"}, {"game_id": [2024021000]}, 25_000),
+    (
+        "download_live_pbp",
+        "LiveApi",
+        "read_live_pbp_with_http_info",
+        {"game_id": "2024021000"},
+        {"game_id": [2024021000]},
+        25_000,
+    ),
     (
         "download_rosters",
         "RostersApi",
-        "read_rosters",
+        "read_rosters_with_http_info",
         {"game_id": 2023020001, "api_id": "8476887", "team": NSH},
         {"game_id": [2023020001], "api_id": [8476887], "team": [NSH]},
         25_000,
@@ -877,7 +887,7 @@ _DOWNLOADS = [
     (
         "download_shifts",
         "ShiftsApi",
-        "read_shifts",
+        "read_shifts_with_http_info",
         {"season": 2023, "sessions": "R", "game_id": 2023020001, "api_id": 8476887, "team": NSH, "period": 1},
         {
             "season": [20232024],
@@ -892,7 +902,7 @@ _DOWNLOADS = [
     (
         "download_changes",
         "ChangesApi",
-        "read_changes",
+        "read_changes_with_http_info",
         {"season": 2023, "sessions": "R", "game_id": 2023020001, "event_team": NSH, "period": [1, 2]},
         {"season": [20232024], "sessions": ["R"], "game_id": [2023020001], "event_team": [NSH], "period": [1, 2]},
         25_000,
@@ -900,7 +910,7 @@ _DOWNLOADS = [
     (
         "download_games",
         "GamesApi",
-        "read_games",
+        "read_games_with_http_info",
         {"season": 2023, "sessions": "R", "team": NSH},
         {"season": [20232024], "sessions": ["R"], "team": [NSH]},
         25_000,
@@ -908,7 +918,7 @@ _DOWNLOADS = [
     (
         "download_players",
         "PlayersApi",
-        "read_players",
+        "read_players_with_http_info",
         {"name": [FORSBERG, "ROMAN JOSI"], "api_id": 8476887, "eh_id": "FILIP.FORSBERG"},
         {"name": [FORSBERG, "ROMAN JOSI"], "api_id": [8476887], "eh_id": ["FILIP.FORSBERG"]},
         25_000,
@@ -934,6 +944,142 @@ def test_a_download_sends_its_filters_and_returns_the_rows(cs, method, api_cls, 
     assert sent["_request_timeout"] == (3.05, 60)
 
 
+# -----------------------------------------------------------------------------
+# fields, include and the default columns
+# -----------------------------------------------------------------------------
+
+# Downloads whose SDK method takes include as well as fields
+_TAKES_INCLUDE = {
+    "download_pbp",
+    "download_game_stats",
+    "download_season_stats",
+    "download_game_team_stats",
+    "download_game_lines",
+    "download_rosters",
+    "download_shifts",
+    "download_changes",
+}
+
+_DOWNLOAD_ROUTES = [(case[0], case[1], case[2]) for case in _DOWNLOADS]
+
+
+def test_every_download_takes_fields_and_include_as_keywords():
+    for method, _, _ in _DOWNLOAD_ROUTES:
+        parameters = inspect.signature(getattr(ChickenStats, method)).parameters
+        for name in ("fields", "include"):
+            assert parameters[name].kind is inspect.Parameter.KEYWORD_ONLY, (method, name)
+            assert parameters[name].default is None, (method, name)
+
+
+@pytest.mark.parametrize(("method", "api_cls", "sdk_method"), _DOWNLOAD_ROUTES, ids=[r[0] for r in _DOWNLOAD_ROUTES])
+def test_fields_reach_the_query_and_columns_the_sdk_lacks_survive(cs, method, api_cls, sdk_method):
+    """The SDK drops a column its row model lacks, so a download asking for columns reads the raw body."""
+    rows = [{"game_id": 1, "newer_column": "a"}, {"game_id": 2, "newer_column": None}]
+    with patch(f"chickenstats.api.api.chickenstats_api.{api_cls}") as MockApi:
+        read = getattr(MockApi.return_value, sdk_method)
+        read.return_value = _make_page(rows, total=len(rows), has_next=False)
+        result = getattr(cs, method)(fields="game_id,newer_column", disable_progress_bar=True)
+
+    assert_frame_equal(result, pl.DataFrame({"game_id": [1, 2], "newer_column": ["a", None]}))
+    assert read.call_args.kwargs["fields"] == ["game_id,newer_column"]
+
+
+_INCLUDE_ROUTES = [route for route in _DOWNLOAD_ROUTES if route[0] in _TAKES_INCLUDE]
+
+
+@pytest.mark.parametrize(("method", "api_cls", "sdk_method"), _INCLUDE_ROUTES, ids=[r[0] for r in _INCLUDE_ROUTES])
+def test_include_reaches_the_query_and_its_columns_come_back_flat(cs, method, api_cls, sdk_method):
+    rows = [{"game_id": 1, "player": FORSBERG, "shoots": "L", "home_team": NSH}]
+    with patch(f"chickenstats.api.api.chickenstats_api.{api_cls}") as MockApi:
+        read = getattr(MockApi.return_value, sdk_method)
+        read.return_value = _make_page(rows, total=len(rows), has_next=False)
+        result = getattr(cs, method)(include=["player", "game"], disable_progress_bar=True)
+
+    assert result.to_dicts() == rows
+    assert read.call_args.kwargs["include"] == ["player", "game"]
+    assert read.call_args.kwargs["fields"] is None
+
+
+_NO_INCLUDE_ROUTES = [route for route in _DOWNLOAD_ROUTES if route[0] not in _TAKES_INCLUDE]
+
+
+@pytest.mark.parametrize(
+    ("method", "api_cls", "sdk_method"), _NO_INCLUDE_ROUTES, ids=[r[0] for r in _NO_INCLUDE_ROUTES]
+)
+def test_include_on_a_route_without_records_is_refused_before_any_request(cs, method, api_cls, sdk_method):
+    with patch(f"chickenstats.api.api.chickenstats_api.{api_cls}") as MockApi:
+        with pytest.raises(InvalidInputError, match=f"{method} takes no include"):
+            getattr(cs, method)(include="player", disable_progress_bar=True)
+
+    assert not getattr(MockApi.return_value, sdk_method).called
+
+
+@pytest.mark.parametrize(("method", "api_cls", "sdk_method"), _DOWNLOAD_ROUTES, ids=[r[0] for r in _DOWNLOAD_ROUTES])
+def test_without_fields_or_include_nothing_extra_is_sent(cs, method, api_cls, sdk_method):
+    with patch(f"chickenstats.api.api.chickenstats_api.{api_cls}") as MockApi:
+        read = getattr(MockApi.return_value, sdk_method)
+        read.return_value = _make_page([{"id": 1}], total=1, has_next=False)
+        getattr(cs, method)(disable_progress_bar=True)
+
+    assert read.call_args.kwargs["fields"] is None
+    assert read.call_args.kwargs.get("include") is None
+
+
+_DEFAULT_COLUMNS = {
+    "download_game_stats": ("StatsApi", "read_game_stats_with_http_info", ["player", "eh_id", "game_date"]),
+    "download_season_stats": ("StatsApi", "read_season_stats_with_http_info", ["player", "eh_id"]),
+    "download_rosters": ("RostersApi", "read_rosters_with_http_info", ["player", "player_name", "eh_id", "game_date"]),
+    "download_shifts": ("ShiftsApi", "read_shifts_with_http_info", ["player", "player_name", "eh_id", "game_date"]),
+    "download_changes": ("ChangesApi", "read_changes_with_http_info", ["game_date"]),
+    "download_games": ("GamesApi", "read_games_with_http_info", ["game_date"]),
+    "download_game_team_stats": ("TeamStatsApi", "read_game_team_stats_with_http_info", ["game_date"]),
+    "download_pbp": ("PlayByPlayApi", "read_pbp_with_http_info", ["player_1", "player_2", "player_3", "game_date"]),
+    "download_live_pbp": ("LiveApi", "read_live_pbp_with_http_info", ["player_1", "player_2", "player_3", "game_date"]),
+    "download_game_lines": ("LinesApi", "read_game_lines_with_http_info", ["game_date"]),
+}
+
+
+@pytest.mark.parametrize("method", list(_DEFAULT_COLUMNS))
+def test_default_columns_stay_when_every_row_is_null(cs, method):
+    """A download once dropped an all-null player column, which callers read rows by."""
+    api_cls, sdk_method, columns = _DEFAULT_COLUMNS[method]
+    rows = [{"id": 1, "empty": None, **dict.fromkeys(columns)}, {"id": 2, "empty": None, **dict.fromkeys(columns)}]
+    with patch(f"chickenstats.api.api.chickenstats_api.{api_cls}") as MockApi:
+        getattr(MockApi.return_value, sdk_method).return_value = _make_page(rows, total=2, has_next=False)
+        result = getattr(cs, method)(disable_progress_bar=True)
+
+    assert result.columns == ["id", *columns]
+    assert result.select(columns).null_count().row(0) == (2,) * len(columns)
+
+
+def test_a_page_keeps_the_model_types_and_adds_the_columns_the_model_lacks():
+    """The SDK's own rows set the types, as before, and the raw body adds what its row model dropped."""
+    raw = [
+        {"game_id": 1, "start_time_utc": "2026-12-08T19:00:00Z", "venue_city": "Nashville"},
+        {"game_id": 2, "start_time_utc": None, "venue_city": None},
+    ]
+    page = SimpleNamespace(data=[GamePublic.from_dict(row) for row in raw])
+    response = ApiResponse(status_code=200, data=page, raw_data=json.dumps({"data": raw}).encode())
+
+    _, frame = _page_rows(response)
+
+    assert_frame_equal(frame.drop("venue_city"), pl.DataFrame(page.data, infer_schema_length=None))
+    assert frame.schema["home_team"] == pl.String
+    assert frame["venue_city"].to_list() == ["Nashville", None]
+
+
+def test_a_field_asked_for_stays_when_every_row_is_null_and_the_defaults_do_not(cs):
+    """With fields, only the columns asked for are kept empty; a default column not asked for is not."""
+    rows = [{"game_id": 1, "eh_id": None, "player": None}]
+    with patch("chickenstats.api.api.chickenstats_api.StatsApi") as MockApi:
+        MockApi.return_value.read_game_stats_with_http_info.return_value = _make_page(
+            rows, total=len(rows), has_next=False
+        )
+        result = cs.download_game_stats(fields=["game_id", "eh_id"], disable_progress_bar=True)
+
+    assert result.columns == ["game_id", "eh_id"]
+
+
 def test_get_live_games_returns_the_games(cs):
     with patch("chickenstats.api.api.chickenstats_api.LiveApi") as MockApi:
         MockApi.return_value.read_live_games.return_value = [{"game_id": 2024021000, "home_team": NSH}]
@@ -956,8 +1102,10 @@ def test_the_class_docstring_example_runs(cs):
         patch("chickenstats.api.api.chickenstats_api.PlayByPlayApi") as MockPbp,
         patch("chickenstats.api.api.chickenstats_api.StatsApi") as MockStats,
     ):
-        MockPbp.return_value.read_pbp.return_value = _make_page([{"a": 1}], total=1, has_next=False)
-        MockStats.return_value.read_game_stats.return_value = _make_page([{"a": 1}], total=1, has_next=False)
+        MockPbp.return_value.read_pbp_with_http_info.return_value = _make_page([{"a": 1}], total=1, has_next=False)
+        MockStats.return_value.read_game_stats_with_http_info.return_value = _make_page(
+            [{"a": 1}], total=1, has_next=False
+        )
 
         seasons = [2024]
         events = ["GOAL", "SHOT", "MISS"]
@@ -966,8 +1114,8 @@ def test_the_class_docstring_example_runs(cs):
         cs.download_pbp(season=seasons, event=events, player_1=players, strengths=strengths, disable_progress_bar=True)
         cs.download_game_stats(season=seasons, player=players, strengths=strengths, disable_progress_bar=True)
 
-    assert MockPbp.return_value.read_pbp.call_args.kwargs["season"] == [20242025]
-    assert MockStats.return_value.read_game_stats.call_args.kwargs["season"] == [20242025]
+    assert MockPbp.return_value.read_pbp_with_http_info.call_args.kwargs["season"] == [20242025]
+    assert MockStats.return_value.read_game_stats_with_http_info.call_args.kwargs["season"] == [20242025]
 
 
 # -----------------------------------------------------------------------------
@@ -1045,3 +1193,13 @@ def test_an_api_error_passes_through_a_second_wrapper():
         download()
 
     assert raised.value is error
+
+
+def test_another_download_s_default_columns_are_dropped_when_null(cs):
+    """Game stats keep player and game_date, not the line name columns, when those are null."""
+    rows = [{"id": 1, "player": None, "forwards": None, "game_date": None}]
+    with patch("chickenstats.api.api.chickenstats_api.StatsApi") as MockApi:
+        MockApi.return_value.read_game_stats_with_http_info.return_value = _make_page(rows, total=1, has_next=False)
+        result = cs.download_game_stats(disable_progress_bar=True)
+
+    assert result.columns == ["id", "player", "game_date"]

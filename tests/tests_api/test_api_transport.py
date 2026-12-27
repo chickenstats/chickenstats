@@ -395,3 +395,39 @@ def test_a_gzip_body_is_decoded(client):
     pbp = cs.download_pbp(disable_progress_bar=True)
 
     assert pbp["id"].to_list() == [1, 2]
+
+
+def _roster_page(rows: list[dict]) -> tuple[int, dict]:
+    return 200, {"count": len(rows), "total": len(rows), "limit": 25_000, "offset": 0, "has_next": False, "data": rows}
+
+
+def test_include_columns_the_sdk_model_lacks_come_back_as_plain_columns(client):
+    """The SDK's RosterPublic has no shoots or home_team, so the client reads them from the body."""
+    row = {"game_id": 2023020001, "api_id": 8476887, "player_name": "FILIP FORSBERG", "shoots": "L", "home_team": "NSH"}
+    cs, pool = client([_roster_page([row])])
+
+    rosters = cs.download_rosters(game_id=2023020001, include=["player", "game"], disable_progress_bar=True)
+
+    # eh_id and game_date are default columns, kept although this row has neither
+    assert rosters.to_dicts() == [{**row, "eh_id": None, "game_date": None}]
+    assert pool.queries[0]["include"] == ["player", "game"]
+
+
+def test_fields_reach_the_wire_and_only_those_columns_come_back(client):
+    row = {"game_id": 2023020001, "eh_id": None}
+    cs, pool = client([_roster_page([row])])
+
+    rosters = cs.download_rosters(fields=["game_id", "eh_id"], disable_progress_bar=True)
+
+    assert rosters.columns == ["game_id", "eh_id"]
+    assert pool.queries[0]["fields"] == ["game_id", "eh_id"]
+
+
+def test_an_all_null_default_column_survives_the_sdk_model(client):
+    rows = [{"game_id": 2023020001, "api_id": 1, "player_name": None, "eh_id": None, "game_date": None}]
+    cs, _ = client([_roster_page(rows)])
+
+    rosters = cs.download_rosters(disable_progress_bar=True)
+
+    assert {"player_name", "eh_id", "game_date"} <= set(rosters.columns)
+    assert "jersey" not in rosters.columns

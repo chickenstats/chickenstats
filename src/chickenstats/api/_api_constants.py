@@ -21,3 +21,23 @@ REQUEST_TIMEOUT: tuple[float, float] = (3.05, 60)
 # Values the API accepts for /pred_goal's sessions and /rapm's situation
 PRED_GOAL_SESSIONS: tuple[str, ...] = ("R", "P")
 RAPM_SITUATIONS: tuple[str, ...] = ("EV", "PP", "SH")
+
+# Columns a download keeps even when every row comes back null: the names and dates rows are read by.
+# Rosters and shifts name the player in player_name in the SDK's row models.
+_PLAYER = ("player", "eh_id")
+_ROSTER = ("player", "player_name", "eh_id", "game_date")
+_PLAYS = ("player_1", "player_2", "player_3", "game_date")
+
+# The columns each download keeps even when every row is null
+DEFAULT_COLUMNS: dict[str, frozenset[str]] = {
+    "download_pbp": frozenset(_PLAYS),
+    "download_live_pbp": frozenset(_PLAYS),
+    "download_game_stats": frozenset((*_PLAYER, "game_date")),
+    "download_season_stats": frozenset(_PLAYER),
+    "download_game_team_stats": frozenset({"game_date"}),
+    "download_game_lines": frozenset({"game_date"}),
+    "download_rosters": frozenset(_ROSTER),
+    "download_shifts": frozenset(_ROSTER),
+    "download_changes": frozenset({"game_date"}),
+    "download_games": frozenset({"game_date"}),
+}

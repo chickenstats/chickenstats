@@ -32,7 +32,14 @@ from chickenstats.api._api_constants import (
     RETRY_STATUSES,
     STATS_MAX_LIMIT,
 )
-from chickenstats.api._api_utils import _to_choice_list, _to_int_list, _to_season_list, _to_str_list
+from chickenstats.api._api_utils import (
+    _kept_columns,
+    _refuse_include,
+    _to_choice_list,
+    _to_int_list,
+    _to_season_list,
+    _to_str_list,
+)
 from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsError, UnsupportedBackendError
 from chickenstats.utilities import ChickenProgress, ChickenProgressIndeterminate
 from chickenstats.utilities.enums import Backend
@@ -56,6 +63,26 @@ if TYPE_CHECKING:
 def _page_frame(rows: list) -> pl.DataFrame:
     """Build a frame from one page, reading every row so a column of leading nulls keeps its real type."""
     return pl.DataFrame(rows, infer_schema_length=None)
+
+
+def _page_rows(response) -> tuple[Any, pl.DataFrame]:
+    """Return the page of an SDK ApiResponse and its frame, with every column the server sent.
+
+    The SDK builds each row from its row model and drops any column the model lacks, such as one include
+    adds or one newer than the SDK. The model's columns keep the types the model gives them, and the
+    others come from the raw body.
+    """
+    page = response.data
+    frame = _page_frame(page.data)
+
+    extra = [
+        {column: value for column, value in row.items() if column not in frame.columns}
+        for row in json.loads(response.raw_data)["data"]
+    ]
+    if any(extra):
+        frame = pl.concat([frame, _page_frame(extra)], how="horizontal") if frame.width else _page_frame(extra)
+
+    return page, frame
 
 
 def _tier_cap(error: BadRequestException) -> int | None:
@@ -509,8 +536,11 @@ class ChickenStats(Generic[FrameT]):
         """The bearer token the next request sends, which changes when an expired token is refreshed."""
         return self.user.access_token
 
-    def _finalize_dataframe(self, response) -> FrameT:
-        """Finalize a dataframe for the configured backend before returning stats."""
+    def _finalize_dataframe(self, response, keep: frozenset[str] = frozenset()) -> FrameT:
+        """Finalize a dataframe for the configured backend before returning stats.
+
+        A column with no value in any row is dropped, unless it is one of keep.
+        """
         if self.backend not in (Backend.POLARS, Backend.PANDAS, Backend.PYARROW, Backend.NARWHALS):
             raise UnsupportedBackendError(f"Unsupported backend: {self.backend!r}")
 
@@ -521,7 +551,7 @@ class ChickenStats(Generic[FrameT]):
             return _to_backend(df, self.backend)
 
         has_data = df.select(pl.all().is_not_null().any()).row(0, named=True)
-        df = df.select([col for col, keep in has_data.items() if keep])
+        df = df.select([col for col, filled in has_data.items() if filled or col in keep])
 
         return _to_backend(df, self.backend)
 
@@ -614,8 +644,9 @@ class ChickenStats(Generic[FrameT]):
 
         while True:
             response, limit = self._fetch_tier_page(api_method, limit, offset, after=after, **kwargs)
+            response, frame = _page_rows(response)
 
-            pages.append(_page_frame(response.data))
+            pages.append(frame)
 
             if offset == 0 and not cursor:
                 progress.update(progress_task, total=done + response.total, description=pbar_message, refresh=True)
@@ -769,6 +800,8 @@ class ChickenStats(Generic[FrameT]):
         opp_team: list[str] | str | None = None,
         strengths: list[str] | str | None = None,
         after: str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download play-by-play data from the chickenstats API.
@@ -800,6 +833,16 @@ class ChickenStats(Generic[FrameT]):
             after (str | None):
                 Download only the rows after this cursor, such as the `cursor` of an APIDownloadError from
                 an earlier download with the same filters. Defaults to starting from the first row.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.PbpPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -822,6 +865,8 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl play-by-play data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -833,7 +878,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.PlayByPlayApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_pbp,
+                api_instance.read_pbp_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -849,9 +894,11 @@ class ChickenStats(Generic[FrameT]):
                 strength_state=_to_str_list(strengths),
                 cursor=True,
                 after=after,
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_pbp"))
 
             progress.update(
                 progress_task, total=data.height, description="Downloaded chicken_nhl play-by-play data", refresh=True
@@ -902,6 +949,8 @@ class ChickenStats(Generic[FrameT]):
         teammates: bool = False,
         opposition: bool = False,
         level: str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download individual game stats data from the chickenstats API.
@@ -935,6 +984,16 @@ class ChickenStats(Generic[FrameT]):
                 Include opposition breakdown if True. Defaults to False.
             level (str | None):
                 Aggregation level (e.g., "period"). Defaults to game level.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.StatsGame`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -955,6 +1014,8 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl game stats data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -966,7 +1027,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.StatsApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_game_stats,
+                api_instance.read_game_stats_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -984,9 +1045,11 @@ class ChickenStats(Generic[FrameT]):
                 teammates=teammates,
                 opposition=opposition,
                 level=level,
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_game_stats"))
 
             progress.update(progress_task, description="Downloaded chicken_nhl game stats data", refresh=True)
 
@@ -1006,6 +1069,8 @@ class ChickenStats(Generic[FrameT]):
         score: bool = False,
         teammates: bool = False,
         opposition: bool = False,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download season-level aggregated stats data from the chickenstats API.
@@ -1035,6 +1100,16 @@ class ChickenStats(Generic[FrameT]):
                 Include teammate breakdown if True. Defaults to False.
             opposition (bool):
                 Include opposition breakdown if True. Defaults to False.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.StatsSeason`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1048,6 +1123,8 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl season stats data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1059,7 +1136,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.StatsApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_season_stats,
+                api_instance.read_season_stats_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1075,9 +1152,11 @@ class ChickenStats(Generic[FrameT]):
                 score_state=score,
                 teammates=teammates,
                 opposition=opposition,
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_season_stats"))
 
             progress.update(progress_task, description="Downloaded chicken_nhl season stats data", refresh=True)
 
@@ -1094,6 +1173,8 @@ class ChickenStats(Generic[FrameT]):
         strengths: list[str] | str | None = None,
         score: bool = False,
         level: str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download game-level team stats data from the chickenstats API.
@@ -1117,6 +1198,16 @@ class ChickenStats(Generic[FrameT]):
                 Include score state breakdown if True. Defaults to False.
             level (str | None):
                 Aggregation level (e.g., "period"). Defaults to game level.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.TeamStatsGame`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1128,6 +1219,8 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl game team stats data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1139,7 +1232,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.TeamStatsApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_game_team_stats,
+                api_instance.read_game_team_stats_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1152,9 +1245,11 @@ class ChickenStats(Generic[FrameT]):
                 strength_state=_to_str_list(strengths),
                 score_state=score,
                 level=level,
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_game_team_stats"))
 
             progress.update(progress_task, description="Downloaded chicken_nhl game team stats data", refresh=True)
 
@@ -1169,6 +1264,8 @@ class ChickenStats(Generic[FrameT]):
         opp_team: list[str] | str | None = None,
         strengths: list[str] | str | None = None,
         score: bool = False,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download season-level team stats data from the chickenstats API.
@@ -1188,6 +1285,14 @@ class ChickenStats(Generic[FrameT]):
                 Strength states to download. Defaults to all available.
             score (bool):
                 Include score state breakdown if True. Defaults to False.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.TeamStatsSeason`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1199,6 +1304,9 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        _refuse_include("download_season_team_stats", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl season team stats data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1210,7 +1318,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.TeamStatsApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_season_team_stats,
+                api_instance.read_season_team_stats_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1221,9 +1329,10 @@ class ChickenStats(Generic[FrameT]):
                 opp_team=_to_str_list(opp_team),
                 strength_state=_to_str_list(strengths),
                 score_state=score,
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_season_team_stats"))
 
             progress.update(progress_task, description="Downloaded chicken_nhl season team stats data", refresh=True)
 
@@ -1296,6 +1405,8 @@ class ChickenStats(Generic[FrameT]):
         level: str | None = None,
         linemates: bool = False,
         opposition: bool = False,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download game-level line stats data from the chickenstats API.
@@ -1323,6 +1434,16 @@ class ChickenStats(Generic[FrameT]):
                 Include linemate breakdown if True. Defaults to False.
             opposition (bool):
                 Include opposition breakdown if True. Defaults to False.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.LinesGame`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1334,6 +1455,8 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl game lines data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1345,7 +1468,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.LinesApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_game_lines,
+                api_instance.read_game_lines_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1360,9 +1483,11 @@ class ChickenStats(Generic[FrameT]):
                 level=level,
                 linemates=linemates,
                 opposition=opposition,
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_game_lines"))
 
             progress.update(progress_task, description="Downloaded chicken_nhl game lines data", refresh=True)
 
@@ -1379,6 +1504,8 @@ class ChickenStats(Generic[FrameT]):
         score: bool = False,
         linemates: bool = False,
         opposition: bool = False,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download season-level line stats data from the chickenstats API.
@@ -1402,6 +1529,14 @@ class ChickenStats(Generic[FrameT]):
                 Include linemate breakdown if True. Defaults to False.
             opposition (bool):
                 Include opposition breakdown if True. Defaults to False.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.LinesSeason`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1413,6 +1548,9 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        _refuse_include("download_season_lines", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading chicken_nhl season lines data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1424,7 +1562,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.LinesApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_season_lines,
+                api_instance.read_season_lines_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1437,9 +1575,10 @@ class ChickenStats(Generic[FrameT]):
                 score_state=score,
                 linemates=linemates,
                 opposition=opposition,
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_season_lines"))
 
             progress.update(progress_task, description="Downloaded chicken_nhl season lines data", refresh=True)
 
@@ -1454,6 +1593,8 @@ class ChickenStats(Generic[FrameT]):
         name: list[str] | str | None = None,
         team: list[str] | str | None = None,
         situation: list[str] | str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download RAPM scores from the chickenstats API.
@@ -1474,6 +1615,14 @@ class ChickenStats(Generic[FrameT]):
             situation (list[str] | str | None):
                 Situations to download: EV for even strength, PP for the power play and SH for
                 shorthanded. Anything else raises InvalidInputError. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.RapmPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1485,6 +1634,9 @@ class ChickenStats(Generic[FrameT]):
             ... )
 
         """
+        _refuse_include("download_rapm", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading RAPM scores..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1496,7 +1648,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.RapmApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_rapm,
+                api_instance.read_rapm_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1507,9 +1659,10 @@ class ChickenStats(Generic[FrameT]):
                 player=_to_str_list(name),
                 team=_to_str_list(team),
                 situation=_to_choice_list("situation", situation, RAPM_SITUATIONS),
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_rapm"))
 
             progress.update(progress_task, description="Downloaded RAPM scores", refresh=True)
 
@@ -1521,6 +1674,8 @@ class ChickenStats(Generic[FrameT]):
         *,
         sessions: list[str] | str | None = None,
         game_id: list[str | int] | str | int | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download pre-computed pred_goal values from the chickenstats API.
@@ -1534,6 +1689,14 @@ class ChickenStats(Generic[FrameT]):
                 raises InvalidInputError. Defaults to both.
             game_id (list[str | int] | None):
                 Game IDs to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.PredGoalRow`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1543,6 +1706,9 @@ class ChickenStats(Generic[FrameT]):
             >>> pred_goals = cs_instance.download_pred_goal(season=[20242025])
 
         """
+        _refuse_include("download_pred_goal", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading pred_goal data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1554,7 +1720,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.InferenceApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_pred_goal,
+                api_instance.read_pred_goal_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1562,9 +1728,10 @@ class ChickenStats(Generic[FrameT]):
                 season=_to_season_list(season),
                 sessions=_to_choice_list("sessions", sessions, PRED_GOAL_SESSIONS),
                 game_id=_to_int_list(game_id),
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_pred_goal"))
 
             progress.update(progress_task, description="Downloaded pred_goal data", refresh=True)
 
@@ -1601,13 +1768,26 @@ class ChickenStats(Generic[FrameT]):
         return df
 
     def download_live_pbp(
-        self, game_id: list[str | int] | str | int | None = None, *, disable_progress_bar: bool = False
+        self,
+        game_id: list[str | int] | str | int | None = None,
+        *,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
+        disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download live play-by-play data from the chickenstats API.
 
         Parameters:
             game_id (list[str | int] | None):
                 Game IDs to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.LivePbpPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1617,6 +1797,9 @@ class ChickenStats(Generic[FrameT]):
             >>> live_pbp = cs_instance.download_live_pbp(game_id=[2024021000])
 
         """
+        _refuse_include("download_live_pbp", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading live play-by-play data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1628,15 +1811,16 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.LiveApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_live_pbp,
+                api_instance.read_live_pbp_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
                 pbar_message=pbar_message,
                 game_id=_to_int_list(game_id),
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_live_pbp"))
 
             progress.update(progress_task, description="Downloaded live play-by-play data", refresh=True)
 
@@ -1677,6 +1861,8 @@ class ChickenStats(Generic[FrameT]):
         *,
         api_id: list[str | int] | str | int | None = None,
         team: list[str] | str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download game rosters from the chickenstats API.
@@ -1692,6 +1878,16 @@ class ChickenStats(Generic[FrameT]):
                 NHL API player IDs to download. Defaults to all available.
             team (list[str] | None):
                 Teams to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.RosterPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1701,6 +1897,8 @@ class ChickenStats(Generic[FrameT]):
             >>> rosters = cs_instance.download_rosters(game_id=[2023020001])
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading rosters data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1712,7 +1910,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.RostersApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_rosters,
+                api_instance.read_rosters_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1720,9 +1918,11 @@ class ChickenStats(Generic[FrameT]):
                 game_id=_to_int_list(game_id),
                 api_id=_to_int_list(api_id),
                 team=_to_str_list(team),
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_rosters"))
 
             progress.update(progress_task, description="Downloaded rosters data", refresh=True)
 
@@ -1737,6 +1937,8 @@ class ChickenStats(Generic[FrameT]):
         api_id: list[str | int] | str | int | None = None,
         team: list[str] | str | None = None,
         period: list[str | int] | str | int | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download shifts data from the chickenstats API.
@@ -1759,6 +1961,16 @@ class ChickenStats(Generic[FrameT]):
                 Teams to download. Defaults to all available.
             period (list[str | int] | None):
                 Periods to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.ShiftsPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1768,6 +1980,8 @@ class ChickenStats(Generic[FrameT]):
             >>> shifts = cs_instance.download_shifts(game_id=[2023020001])
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading shifts data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1779,7 +1993,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.ShiftsApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_shifts,
+                api_instance.read_shifts_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1790,9 +2004,11 @@ class ChickenStats(Generic[FrameT]):
                 api_id=_to_int_list(api_id),
                 team=_to_str_list(team),
                 period=_to_int_list(period),
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_shifts"))
 
             progress.update(progress_task, description="Downloaded shifts data", refresh=True)
 
@@ -1806,6 +2022,8 @@ class ChickenStats(Generic[FrameT]):
         game_id: list[str | int] | str | int | None = None,
         event_team: list[str] | str | None = None,
         period: list[str | int] | str | int | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download line changes from the chickenstats API.
@@ -1826,6 +2044,16 @@ class ChickenStats(Generic[FrameT]):
                 Event teams to download. Defaults to all available.
             period (list[str | int] | None):
                 Periods to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.ChangesPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Records to add to each row as plain columns: "player" for the player's details,
+                such as shoots, birth_date and height, and "game" for the game's, such as home_team,
+                start_time and venue. Where the row already has a column, the row's value wins.
+                Defaults to none.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1835,6 +2063,8 @@ class ChickenStats(Generic[FrameT]):
             >>> changes = cs_instance.download_changes(game_id=[2023020001])
 
         """
+        fields, include = _to_str_list(fields), _to_str_list(include)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading changes data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1846,7 +2076,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.ChangesApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_changes,
+                api_instance.read_changes_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1856,9 +2086,11 @@ class ChickenStats(Generic[FrameT]):
                 game_id=_to_int_list(game_id),
                 event_team=_to_str_list(event_team),
                 period=_to_int_list(period),
+                fields=fields,
+                include=include,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_changes"))
 
             progress.update(progress_task, description="Downloaded changes data", refresh=True)
 
@@ -1870,6 +2102,8 @@ class ChickenStats(Generic[FrameT]):
         *,
         sessions: list[str] | str | None = None,
         team: list[str] | str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download game metadata (dates, scores, outcomes) from the chickenstats API.
@@ -1883,6 +2117,14 @@ class ChickenStats(Generic[FrameT]):
                 Defaults to all available.
             team (list[str] | None):
                 Teams to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.GamePublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1892,6 +2134,9 @@ class ChickenStats(Generic[FrameT]):
             >>> games = cs_instance.download_games(season=[20232024], team=["NSH"])
 
         """
+        _refuse_include("download_games", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading games data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1903,7 +2148,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.GamesApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_games,
+                api_instance.read_games_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1911,9 +2156,10 @@ class ChickenStats(Generic[FrameT]):
                 season=_to_season_list(season),
                 sessions=_to_str_list(sessions),
                 team=_to_str_list(team),
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_games"))
 
             progress.update(progress_task, description="Downloaded games data", refresh=True)
 
@@ -1925,6 +2171,8 @@ class ChickenStats(Generic[FrameT]):
         *,
         api_id: list[str | int] | str | int | None = None,
         eh_id: list[str] | str | None = None,
+        fields: list[str] | str | None = None,
+        include: list[str] | str | None = None,
         disable_progress_bar: bool = False,
     ) -> FrameT:
         """Download player biographical data from the chickenstats API.
@@ -1940,6 +2188,14 @@ class ChickenStats(Generic[FrameT]):
                 NHL API player IDs to download. Defaults to all available.
             eh_id (list[str] | None):
                 Evolving Hockey IDs to download. Defaults to all available.
+            fields (list[str] | str | None):
+                Columns to return. Defaults to every column. The names are the fields of the SDK's
+                `chickenstats_api.models.PlayerPublic`, and a newer column the API has added works too.
+                A column the API does not know raises an APIError. A column asked for stays in the
+                result even when every row is null.
+            include (list[str] | str | None):
+                Not supported by this route, which adds no player or game records to its rows.
+                Any value raises InvalidInputError.
             disable_progress_bar (bool):
                 Disables the progress bar if True.
 
@@ -1949,6 +2205,9 @@ class ChickenStats(Generic[FrameT]):
             >>> players = cs_instance.download_players(name=["FILIP FORSBERG", "ROMAN JOSI"])
 
         """
+        _refuse_include("download_players", include)
+        fields = _to_str_list(fields)
+
         with ChickenProgress(disable=disable_progress_bar) as progress:
             pbar_message = "Downloading players data..."
             progress_task = progress.add_task(pbar_message, total=None)
@@ -1960,7 +2219,7 @@ class ChickenStats(Generic[FrameT]):
             api_instance = chickenstats_api.PlayersApi(self.user.api_client)
 
             data = self._fetch_paginated(
-                api_instance.read_players,
+                api_instance.read_players_with_http_info,
                 limit=limit,
                 progress=progress,
                 progress_task=progress_task,
@@ -1968,9 +2227,10 @@ class ChickenStats(Generic[FrameT]):
                 name=_to_str_list(name),
                 api_id=_to_int_list(api_id),
                 eh_id=_to_str_list(eh_id),
+                fields=fields,
             )
 
-            df = self._finalize_dataframe(data)
+            df = self._finalize_dataframe(data, keep=_kept_columns(fields, "download_players"))
 
             progress.update(progress_task, description="Downloaded players data", refresh=True)
 
