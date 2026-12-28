@@ -403,7 +403,7 @@ def _roster_page(rows: list[dict]) -> tuple[int, dict]:
 
 def test_include_columns_the_sdk_model_lacks_come_back_as_plain_columns(client):
     """The SDK's RosterPublic has no shoots or home_team, so the client reads them from the body."""
-    row = {"game_id": 2023020001, "api_id": 8476887, "player_name": "FILIP FORSBERG", "shoots": "L", "home_team": "NSH"}
+    row = {"game_id": 2023020001, "api_id": 8476887, "player": "FILIP FORSBERG", "shoots": "L", "home_team": "NSH"}
     cs, pool = client([_roster_page([row])])
 
     rosters = cs.download_rosters(game_id=2023020001, include=["player", "game"], disable_progress_bar=True)
@@ -424,10 +424,10 @@ def test_fields_reach_the_wire_and_only_those_columns_come_back(client):
 
 
 def test_an_all_null_default_column_survives_the_sdk_model(client):
-    rows = [{"game_id": 2023020001, "api_id": 1, "player_name": None, "eh_id": None, "game_date": None}]
+    rows = [{"game_id": 2023020001, "api_id": 1, "player": None, "eh_id": None, "game_date": None}]
     cs, _ = client([_roster_page(rows)])
 
     rosters = cs.download_rosters(disable_progress_bar=True)
 
-    assert {"player_name", "eh_id", "game_date"} <= set(rosters.columns)
+    assert {"player", "eh_id", "game_date"} <= set(rosters.columns)
     assert "jersey" not in rosters.columns

@@ -1028,8 +1028,8 @@ def test_without_fields_or_include_nothing_extra_is_sent(cs, method, api_cls, sd
 _DEFAULT_COLUMNS = {
     "download_game_stats": ("StatsApi", "read_game_stats_with_http_info", ["player", "eh_id", "game_date"]),
     "download_season_stats": ("StatsApi", "read_season_stats_with_http_info", ["player", "eh_id"]),
-    "download_rosters": ("RostersApi", "read_rosters_with_http_info", ["player", "player_name", "eh_id", "game_date"]),
-    "download_shifts": ("ShiftsApi", "read_shifts_with_http_info", ["player", "player_name", "eh_id", "game_date"]),
+    "download_rosters": ("RostersApi", "read_rosters_with_http_info", ["player", "eh_id", "game_date"]),
+    "download_shifts": ("ShiftsApi", "read_shifts_with_http_info", ["player", "eh_id", "game_date"]),
     "download_changes": ("ChangesApi", "read_changes_with_http_info", ["game_date"]),
     "download_games": ("GamesApi", "read_games_with_http_info", ["game_date"]),
     "download_game_team_stats": ("TeamStatsApi", "read_game_team_stats_with_http_info", ["game_date"]),

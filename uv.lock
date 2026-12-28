@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11.5"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -755,7 +755,7 @@ tests = [
 [package.metadata]
 requires-dist = [
     { name = "bokeh", marker = "extra == 'plotting'", specifier = ">=3.6.3" },
-    { name = "chickenstats-api", specifier = ">=0.3.7,<0.4" },
+    { name = "chickenstats-api", specifier = ">=0.3.8,<0.4" },
     { name = "hockey-rink", marker = "extra == 'plotting'", specifier = ">=1.0.3" },
     { name = "lxml", specifier = ">=5.3.0" },
     { name = "matplotlib", marker = "extra == 'plotting'", specifier = ">=3.9.2" },
@@ -850,7 +850,7 @@ tests = [
 
 [[package]]
 name = "chickenstats-api"
-version = "0.3.7"
+version = "0.3.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
@@ -858,9 +858,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/86/72/9c95b25922849e6d05d7418510d9ea4115402d016c6fa9b4cf19552dac11/chickenstats_api-0.3.7.tar.gz", hash = "sha256:44156e3609ac0e70cf551a8f5b6f4f91241180ce0d864ad9a3f9fded26225559", size = 152444, upload-time = "2026-12-09T04:42:29.361Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/e9/ab94b31a868b0c93b9e11553377b60cc0f262f25c86092c122d34588a3f3/chickenstats_api-0.3.8.tar.gz", hash = "sha256:19d20bc4b47ff0d13562b0ab104817c79fc2f6f74974e301c802f5b24a511942", size = 152302, upload-time = "2026-12-28T07:11:12.917Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/8d/f43342aa1970f7c2b5ff2b11eed1172a89389482527cf694473fcb6da877/chickenstats_api-0.3.7-py3-none-any.whl", hash = "sha256:fa4c078a174dfdf2d4e41b372a26b5e12772b25181e2939f65c2264964266545", size = 335069, upload-time = "2026-12-09T04:42:27.587Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/e1/6baa53b90546063509463d631e47b0225058f169123ef021dcc5e953faca/chickenstats_api-0.3.8-py3-none-any.whl", hash = "sha256:75d9f9935e28c885dcf52a195d00b2686b7b5ef681431241984f5e13b4bb7dc8", size = 334953, upload-time = "2026-12-28T07:11:11.682Z" },
 ]
 
 [[package]]

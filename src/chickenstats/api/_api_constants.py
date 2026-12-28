@@ -23,9 +23,8 @@ PRED_GOAL_SESSIONS: tuple[str, ...] = ("R", "P")
 RAPM_SITUATIONS: tuple[str, ...] = ("EV", "PP", "SH")
 
 # Columns a download keeps even when every row comes back null: the names and dates rows are read by.
-# Rosters and shifts name the player in player_name in the SDK's row models.
 _PLAYER = ("player", "eh_id")
-_ROSTER = ("player", "player_name", "eh_id", "game_date")
+_ROSTER = ("player", "eh_id", "game_date")
 _PLAYS = ("player_1", "player_2", "player_3", "game_date")
 
 # The columns each download keeps even when every row is null
