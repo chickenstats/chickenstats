@@ -348,6 +348,36 @@ class TestPageErrors:
         assert api_method.call_count == 5
         assert [call.args[0] for call in sleep.call_args_list] == [1, 2, 4]
 
+    @staticmethod
+    def _coded_429(code):
+        body = json.dumps({"code": code, "detail": "refused", "request_id": "5d0c"})
+        return ApiException(status=429, reason="Too Many Requests", body=body)
+
+    def test_a_spent_quota_is_raised_without_a_retry(self, cs, sleep):
+        api_method = MagicMock(side_effect=self._coded_429("quota_exceeded"))
+
+        with pytest.raises(ApiException):
+            self._fetch(cs, api_method)
+
+        assert api_method.call_count == 1
+        sleep.assert_not_called()
+
+    def test_a_rate_limit_with_a_code_is_still_retried(self, cs, sleep):
+        pages = [self._coded_429("rate_limited"), _make_page([{"a": 1}], 1, False)]
+
+        assert self._fetch(cs, MagicMock(side_effect=pages)).to_dicts() == [{"a": 1}]
+        sleep.assert_called_once()
+
+    def test_a_download_with_a_spent_quota_raises_an_api_error_with_its_code(self, cs, sleep):
+        with patch("chickenstats.api.api.chickenstats_api.GamesApi") as MockApi:
+            MockApi.return_value.read_games_with_http_info.side_effect = self._coded_429("quota_exceeded")
+
+            with pytest.raises(APIError) as raised:
+                cs.download_games(disable_progress_bar=True)
+
+        assert (raised.value.status, raised.value.code) == (429, "quota_exceeded")
+        sleep.assert_not_called()
+
     def test_a_500_is_not_retried(self, cs, sleep):
         api_method = MagicMock(side_effect=self._api_error(500))
 

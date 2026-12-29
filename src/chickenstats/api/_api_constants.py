@@ -13,6 +13,8 @@ IDS_MAX_LIMIT: int = 25_000
 # Retries per page, retryable statuses, and the longest wait between tries
 PAGE_RETRIES: int = 3
 RETRY_STATUSES: frozenset[int] = frozenset({429, 502, 503, 504})
+# A 429 for a spent monthly quota, which no wait clears
+NO_RETRY_CODES: frozenset[str] = frozenset({"quota_exceeded"})
 MAX_RETRY_WAIT: float = 60.0
 
 # Connect and read timeouts in seconds; reads allow for a large page

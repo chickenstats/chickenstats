@@ -22,6 +22,7 @@ from chickenstats_api.exceptions import (
 from chickenstats.api._api_constants import (
     IDS_MAX_LIMIT,
     MAX_RETRY_WAIT,
+    NO_RETRY_CODES,
     PAGE_RETRIES,
     PBP_MAX_LIMIT,
     PRED_GOAL_MAX_LIMIT,
@@ -737,6 +738,8 @@ class ChickenStats(Generic[FrameT]):
     def _fetch_page(self, api_method, limit, offset, after: str | None = None, **kwargs):
         """Fetch one page, retrying a rate limit, a gateway error or a dropped connection.
 
+        A spent monthly quota is raised at once: it is a 429 too, but waiting doesn't clear it.
+
         A page with a cursor asks for the rows after it instead of sending the offset. The offset still counts
         the rows already fetched, for the error.
         """
@@ -748,7 +751,9 @@ class ChickenStats(Generic[FrameT]):
                 return self._call(api_method, limit=limit, **position, **kwargs)
             except (ApiException, urllib3.exceptions.HTTPError) as error:
                 status = getattr(error, "status", None)
-                if isinstance(error, ApiException) and status not in RETRY_STATUSES:
+                if isinstance(error, ApiException) and (
+                    status not in RETRY_STATUSES or _error_code(error) in NO_RETRY_CODES
+                ):
                     raise
                 if attempt == PAGE_RETRIES:
                     where = f"offset {offset}" if after is None else f"offset {offset} (after cursor {after!r})"
