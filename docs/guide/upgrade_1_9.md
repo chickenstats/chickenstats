@@ -251,6 +251,10 @@ Each entry links to the commit that made the change. Entries from 1.9.1 or later
 
     shift_count changes on filled-in goalie shifts in Game.shifts, Game.shifts_df and Scraper.shifts where the goalie's shift 1 is already taken. In the 1.9.0 sweep that's 168 games, most of them before 2010-11.
 
+- **Give every Scraper save its own named folder** ([`cec884c9`](https://github.com/chickenstats/chickenstats/commit/cec884c9)), 1.9.8
+
+    save() writes to a named folder inside path, and load() requires name=. Saves from chickenstats 1.9.7 or earlier, written straight into path, raise SaveFormatError; scrape those games again.
+
 ## Aggregated stats
 
 - **Stop counting shootout attempts as shots and goals** ([`cb053f66`](https://github.com/chickenstats/chickenstats/commit/cb053f66))
@@ -412,6 +416,10 @@ Each entry links to the commit that made the change. Entries from 1.9.1 or later
 - **Add pre-shot movement columns to xg_fields** ([`0afd7e1b`](https://github.com/chickenstats/chickenstats/commit/0afd7e1b)), 1.9.1
 
     xg_fields has seven more columns at the end, prior_coords_x through rebound_angle_speed. Code or tables that expect its exact column list, such as a fixed database schema or a positional select, need the new columns added.
+
+- **Give events of neither team a null event_team** ([`23c055dc`](https://github.com/chickenstats/chickenstats/commit/23c055dc)), 1.9.8
+
+    play_by_play event_team and opp_team are null for events of neither team, and xg_fields.is_home is nullable. Code that read the home team from these events must use home_team instead. Saves made before this release still have the home team on these events.
 
 ## Saving and the cache
 
@@ -636,6 +644,10 @@ Each entry links to the commit that made the change. Entries from 1.9.1 or later
 - **Raise APIError when the API refuses a ChickenStats download** ([`547fb871`](https://github.com/chickenstats/chickenstats/commit/547fb871)), 1.9.3
 
     A refused download raises APIError instead of the chickenstats_api error. Each APIError is also the error it replaces, such as UnauthorizedException or NotFoundException, so existing except clauses still catch it.
+
+- **Drop player_name from the roster and shift downloads** ([`4a0ab269`](https://github.com/chickenstats/chickenstats/commit/4a0ab269)), 1.9.8
+
+    download_rosters and download_shifts no longer return player_name; read the name from player. download_rosters no longer returns rookie and download_players no longer returns nationality, since the API stopped sending both.
 
 ## evolving_hockey
 
