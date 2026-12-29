@@ -60,13 +60,16 @@ pydantic_models = [
     standings_polars_schema,
 ) = convert_pydantic_models(pydantic_models, dtype_map=polars_dtype_map)
 
+# The models read game_date as the NHL's text, and the frame holds it as a date
+pbp_polars_schema["game_date"] = pl.Date
+
 # Hand-written because tv_broadcasts needs a nested struct; keep in sync with ScheduleGame
 schedule_polars_schema = {
     "season": pl.Int64,
     "session": pl.String,
     "game_type": pl.Int64,
     "game_id": pl.Int64,
-    "game_date": pl.String,
+    "game_date": pl.Date,
     "start_time": pl.String,
     "game_state": pl.String,
     "home_team": pl.String,

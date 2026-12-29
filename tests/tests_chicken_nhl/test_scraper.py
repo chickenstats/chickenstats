@@ -987,16 +987,16 @@ def test_a_frame_that_cannot_be_built_fails_its_game_without_storing_the_rest():
     """A game's frames are stored together: if one cannot be built, the game fails and no type records it."""
     from chickenstats.chicken_nhl import _scraper_core
 
-    from_dicts = pl.from_dicts
+    frame_from_rows = _scraper_core.frame_from_rows
     shifts_schema = _scraper_core._SCRAPE_REGISTRY["shifts"].schema
 
-    def broken_shifts(data, *args, schema=None, **kwargs):
+    def broken_shifts(rows, schema):
         if schema is shifts_schema:
             raise ValueError("a shifts frame that cannot be built")
-        return from_dicts(data, *args, schema=schema, **kwargs)
+        return frame_from_rows(rows, schema)
 
     with (
-        patch.object(_scraper_core.pl, "from_dicts", broken_shifts),
+        patch.object(_scraper_core, "frame_from_rows", broken_shifts),
         pytest.warns(UserWarning, match="Failed to scrape"),
     ):
         scraper = Scraper([2023020001], disable_progress_bar=True)

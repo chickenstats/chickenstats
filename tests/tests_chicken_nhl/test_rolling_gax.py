@@ -14,6 +14,7 @@ each cut to the keys and the features. A change to _history needs the files rewr
 the same commit.
 """
 
+import datetime as dt
 import os
 from collections.abc import Sequence
 
@@ -99,7 +100,7 @@ def _history(pbp: pl.DataFrame) -> pl.DataFrame:
             base.with_columns(
                 season=pl.lit(season, dtype=base.schema["season"]),
                 game_id=pl.lit(game_id, dtype=base.schema["game_id"]),
-                game_date=pl.lit(date, dtype=base.schema["game_date"]),
+                game_date=pl.lit(dt.date.fromisoformat(date), dtype=pl.Date),
                 context_xg=pl.when((idx + k) % 23 == 0).then(None).otherwise(xg).cast(pl.Float64),
                 **{
                     SHOOTER_ID_COL: pl.when((idx + k) % 31 == 0).then(None).otherwise(pl.col(SHOOTER_ID_COL)),
@@ -121,7 +122,11 @@ def _in_row_set(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def _golden(name: str) -> pl.DataFrame:
-    return pl.read_parquet(os.path.join(GOLDEN_DIR, f"rolling_gax_{name}.parquet"))
+    """A golden frame from chickenstats-xg, whose game_date is text."""
+    golden = pl.read_parquet(os.path.join(GOLDEN_DIR, f"rolling_gax_{name}.parquet"))
+    if golden.schema.get("game_date") == pl.String:
+        golden = golden.with_columns(pl.col("game_date").str.to_date())
+    return golden
 
 
 @pytest.fixture(scope="module")

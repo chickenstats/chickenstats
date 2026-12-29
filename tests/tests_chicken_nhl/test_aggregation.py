@@ -1,3 +1,4 @@
+import datetime as dt
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -709,11 +710,11 @@ class TestPrepStints:
         ]
         stints = prep_stints(pl.DataFrame(rows))
 
-        assert stints["game_date"].to_list() == ["2022-10-19", "2022-10-20"]
+        assert stints["game_date"].to_list() == [dt.date(2022, 10, 19), dt.date(2022, 10, 20)]
         assert stints["game_id"].to_list() == [2022020009, 2022020001]
         # b2b follows the dates: the 10-20 game is the back-to-back, not the lower ID.
-        assert stints.filter(pl.col("game_date") == "2022-10-20")["home_b2b"].item() is True
-        assert stints.filter(pl.col("game_date") == "2022-10-19")["home_b2b"].item() is False
+        assert stints.filter(pl.col("game_date") == dt.date(2022, 10, 20))["home_b2b"].item() is True
+        assert stints.filter(pl.col("game_date") == dt.date(2022, 10, 19))["home_b2b"].item() is False
 
     def test_zero_length_stint_without_a_shot_dropped(self, stint_pbp):
         zero = pl.DataFrame([_stint_event(event_idx=9, event="STOP", event_length=0)])

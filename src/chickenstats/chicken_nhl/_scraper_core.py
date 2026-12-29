@@ -47,6 +47,7 @@ from chickenstats.utilities.utilities import (
     _validate_backend,
     convert_to_list,
 )
+from chickenstats.chicken_nhl._validation_utils import frame_from_rows
 
 
 class _ScrapeSpec(NamedTuple):
@@ -476,7 +477,7 @@ class _ScraperCore(_ScraperBase[FrameT]):
                 if key in _RESULT_META_KEYS or (final and game_id in getattr(self, _SCRAPE_REGISTRY[key].attr)):
                     continue
                 schema = _SCRAPE_REGISTRY[key].schema
-                frames[key] = pl.from_dicts(value, schema=schema) if value else pl.DataFrame(schema=schema)
+                frames[key] = frame_from_rows(value, schema)
             if "play_by_play" in frames:
                 # Built from the frame, since a Game's own play_by_play_ext is a list of dicts
                 frames["play_by_play_ext"] = build_play_by_play_ext(frames["play_by_play"]).select(

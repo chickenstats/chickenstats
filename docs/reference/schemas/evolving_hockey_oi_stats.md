@@ -14,7 +14,7 @@ Returned by `evolving_hockey.prep_oi`. See [Output schemas](index.md) for what t
 | 1 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20232024 for 2023-24 season |
 | 2 | `session` | `String` | no |  | Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level |
 | 3 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2023020001 |
-| 4 | `game_date` | `String` | no |  | Date game was played, e.g., 2023-10-10 |
+| 4 | `game_date` | `Date` | no |  | Date game was played, e.g., 2023-10-10 |
 | 5 | `player` | `String` | no |  | Player's name, e.g., FILIP FORSBERG |
 | 6 | `eh_id` | `String` | no |  | Evolving Hockey ID for the player, e.g., FILIP.FORSBERG |
 | 7 | `position` | `String` | no |  | Player's position, e.g., L |

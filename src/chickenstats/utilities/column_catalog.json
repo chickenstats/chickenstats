@@ -39,7 +39,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2020-01-09"
@@ -3811,7 +3811,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -5801,7 +5801,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -6377,7 +6377,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -7149,7 +7149,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -8467,7 +8467,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -9659,7 +9659,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date of the game, e.g., 2023-10-10"
@@ -9969,7 +9969,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date of the game in the venue's time zone, e.g., 2023-10-10"
@@ -11406,7 +11406,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -12493,7 +12493,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -14434,7 +14434,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -14961,7 +14961,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -15684,7 +15684,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"
@@ -16960,7 +16960,7 @@
       },
       {
         "name": "game_date",
-        "dtype": "String",
+        "dtype": "Date",
         "nullable": false,
         "unit": "",
         "description": "Date game was played, e.g., 2023-10-10"

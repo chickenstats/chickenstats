@@ -506,25 +506,39 @@ def norm_coords(
     return df.drop("_attack_x", strict=False).to_native()  # ty: ignore[invalid-explicit-return]
 
 
+def _game_date_as_date(df: pl.DataFrame) -> pl.DataFrame:
+    """Return df with its game_date as a date, from "YYYY-MM-DD" text or a datetime.
+
+    Frames from before 1.9.8 hold game_date as text, and pandas holds a date as a datetime.
+    """
+    dtype = df.schema.get("game_date")
+    if dtype == pl.String:
+        return df.with_columns(pl.col("game_date").str.to_date("%Y-%m-%d"))
+    if isinstance(dtype, pl.Datetime):
+        return df.with_columns(pl.col("game_date").dt.date())
+    return df
+
+
 def _to_polars(frame) -> pl.DataFrame:
     """Convert any narwhals-compatible frame to a Polars DataFrame.
 
-    Handles Polars DataFrame (no-op), Polars LazyFrame (collect), and any
+    Handles Polars DataFrame, Polars LazyFrame (collect), and any
     narwhals-compatible frame (pandas, pyarrow) via Arrow round-trip. A narwhals
     frame is unwrapped first, so one that holds Polars data does not need pyarrow.
     All-null object columns that become pl.Null dtype via Arrow are cast to String.
+    A game_date column comes back as a date, whatever type it arrived as.
     """
     if isinstance(frame, nw.DataFrame | nw.LazyFrame):
         frame = frame.to_native()
     if isinstance(frame, pl.DataFrame):
-        return frame
+        return _game_date_as_date(frame)
     if isinstance(frame, pl.LazyFrame):
-        return frame.collect(engine=COLLECT_ENGINE)
+        return _game_date_as_date(frame.collect(engine=COLLECT_ENGINE))
     df = cast(pl.DataFrame, pl.from_arrow(nw.from_native(frame, eager_only=True).to_arrow()))
     null_dtype_cols = [c for c, t in df.schema.items() if t == pl.Null]
     if null_dtype_cols:
         df = df.with_columns([pl.lit(None, dtype=pl.String).alias(c) for c in null_dtype_cols])
-    return df
+    return _game_date_as_date(df)
 
 
 def _detect_backend(frame) -> str:

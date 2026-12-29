@@ -362,7 +362,7 @@ basic_info = {
     "season": {"dtype": int, "nullable": False, "default": False, "required": True},
     "session": {"dtype": str, "nullable": False, "default": False, "required": False},
     "game_id": {"dtype": int, "nullable": False, "default": False, "required": False},
-    "game_date": {"dtype": str, "nullable": False, "default": False, "required": False},
+    "game_date": {"dtype": dt.date, "nullable": False, "default": False, "required": False},
 }
 
 # The number of games an aggregated row covers, 1 at the game and period levels
@@ -748,7 +748,7 @@ stints_fields = {
     "season": _stint_field(int),
     "session": _stint_field(str),
     "game_id": _stint_field(int),
-    "game_date": _stint_field(str),
+    "game_date": _stint_field(dt.date),
     "period": _stint_field(int),
     "stint_id": _stint_field(int),
     "toi_seconds": _stint_field(int),

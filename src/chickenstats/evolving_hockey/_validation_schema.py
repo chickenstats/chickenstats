@@ -14,7 +14,7 @@ pbp_fields: dict = {
     "season": {"dtype": int, "nullable": False, "default": False, "required": True},
     "session": {"dtype": str, "nullable": False, "default": False, "required": True},
     "game_id": {"dtype": int, "nullable": False, "default": False, "required": True},
-    "game_date": {"dtype": str, "nullable": False, "default": False, "required": True},
+    "game_date": {"dtype": dt.date, "nullable": False, "default": False, "required": True},
     "event_index": {"dtype": int, "nullable": False, "default": False, "required": True},
     "period": {"dtype": int, "nullable": False, "default": False, "required": True},
     "period_seconds": {"dtype": int, "nullable": False, "default": False, "required": True},

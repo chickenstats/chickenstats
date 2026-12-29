@@ -44,7 +44,7 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "season": ("int", "Season as 8-digit number, e.g., 20232024"),
     "session": ("str", "Whether game is regular season or playoffs, e.g., R"),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2023020001"),
-    "game_date": ("str", "Date game was played, e.g., 2023-10-10"),
+    "game_date": ("date", "Date game was played, e.g., 2023-10-10"),
     "event_index": ("int", "Index of the event in the game, as the export gives it, e.g., 149"),
     "period": ("int", "Period number of the event, 0 when the export gives none, e.g., 1"),
     "period_seconds": ("int", "Time elapsed in the period, in seconds, 0 in a regular-season shootout, e.g., 588"),

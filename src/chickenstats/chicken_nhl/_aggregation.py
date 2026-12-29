@@ -25,7 +25,7 @@ if TYPE_CHECKING:
         PyarrowBackend,
     )
 from narwhals.typing import IntoFrameT
-from polars import Int64, String
+from polars import Date, Int64, String
 
 from chickenstats.chicken_nhl._agg_constants import (
     build_against_group_list,
@@ -631,7 +631,7 @@ def _ind_rows(
         "api_id": Int64,
         "position": String,
         "game_id": Int64,
-        "game_date": String,
+        "game_date": Date,
         "opp_team": String,
         "period": Int64,
         "strength_state": String,

@@ -18,6 +18,7 @@ from chickenstats.utilities.types import FrameT
 from chickenstats.utilities.utilities import ChickenSession, _to_backend, _validate_backend
 from chickenstats.chicken_nhl._espn import EspnFetch, fetch_espn_game
 from chickenstats.chicken_nhl._game_utils import is_cut_off, overtime_seconds, prefetch_concurrent
+from chickenstats.chicken_nhl._validation_utils import frame_from_rows
 
 logger = logging.getLogger(__name__)
 
@@ -444,5 +445,4 @@ class _GameCore(_GameBase[FrameT]):
             DataFrame in the backend specified at instantiation (polars, pandas, pyarrow,
             or narwhals).
         """
-        df = pl.from_dicts(data=data, schema=schema)
-        return _to_backend(df, self._backend)
+        return _to_backend(frame_from_rows(data, schema), self._backend)

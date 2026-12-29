@@ -24,6 +24,7 @@ from chickenstats.utilities.utilities import (
 )
 from chickenstats.chicken_nhl._docstrings import _SEASON_SCHEDULE_DOC, _SEASON_STANDINGS_DOC, shared_doc
 from chickenstats.chicken_nhl._season_constants import _CANCELED_SEASONS, _TEAMS_BY_YEAR, regular_season_end_dates
+from chickenstats.chicken_nhl._validation_utils import frame_from_rows
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -307,8 +308,7 @@ class Season(Generic[FrameT]):
 
     def _finalize_dataframe(self, data, schema) -> FrameT:
         """Return a DataFrame in the configured backend."""
-        df = pl.DataFrame(data=data, schema=schema)
-        return _to_backend(df, self._backend)
+        return _to_backend(frame_from_rows(data, schema), self._backend)
 
     def _scrape_schedule(
         self,
@@ -776,12 +776,9 @@ def add_schedule_context(
             stacklevel=2,
         )
 
-    long_df = long_df.with_columns(pl.col("game_date").str.to_date().alias("_game_date_parsed"))
     long_df = long_df.with_columns(
-        (pl.col("_game_date_parsed") - pl.col("_game_date_parsed").shift(1).over("team"))
-        .dt.total_days()
-        .alias("rest_days")
-    ).drop("_game_date_parsed")
+        (pl.col("game_date") - pl.col("game_date").shift(1).over("team")).dt.total_days().alias("rest_days")
+    )
     long_df = long_df.with_columns((pl.col("rest_days") == 1).alias("back_to_back"))
 
     return _to_backend(long_df, output_backend)

@@ -45,7 +45,7 @@ from chickenstats.exceptions import APIDownloadError, AuthError, ChickenstatsErr
 from chickenstats.utilities import ChickenProgress, ChickenProgressIndeterminate
 from chickenstats.utilities.enums import Backend
 from chickenstats.utilities.types import FrameT
-from chickenstats.utilities.utilities import _to_backend, _validate_backend
+from chickenstats.utilities.utilities import _game_date_as_date, _to_backend, _validate_backend
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -575,7 +575,8 @@ class ChickenStats(Generic[FrameT]):
     def _finalize_dataframe(self, response, keep: frozenset[str] = frozenset()) -> FrameT:
         """Finalize a dataframe for the configured backend before returning stats.
 
-        A column with no value in any row is dropped, unless it is one of keep.
+        A column with no value in any row is dropped, unless it is one of keep. The API sends game_date as
+        "YYYY-MM-DD" text, and the frame holds it as a date.
         """
         if self.backend not in (Backend.POLARS, Backend.PANDAS, Backend.PYARROW, Backend.NARWHALS):
             raise UnsupportedBackendError(f"Unsupported backend: {self.backend!r}")
@@ -589,7 +590,10 @@ class ChickenStats(Generic[FrameT]):
         has_data = df.select(pl.all().is_not_null().any()).row(0, named=True)
         df = df.select([col for col, filled in has_data.items() if filled or col in keep])
 
-        return _to_backend(df, self.backend)
+        if df.schema.get("game_date") == pl.Null:
+            df = df.with_columns(pl.col("game_date").cast(pl.Date))
+
+        return _to_backend(_game_date_as_date(df), self.backend)
 
     def _call(self, api_method, **kwargs):
         """Call an SDK method through the user, which refreshes an expired access token once on a 401."""

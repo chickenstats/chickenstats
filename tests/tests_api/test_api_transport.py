@@ -3,6 +3,7 @@
 These read the query string as it goes out and parse real response bodies, which mocked SDK methods cannot do.
 """
 
+import datetime as dt
 import gzip
 import io
 import json
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
+import polars as pl
 import pytest
 import urllib3
 from chickenstats_api.exceptions import NotFoundException, UnauthorizedException
@@ -421,6 +423,22 @@ def test_fields_reach_the_wire_and_only_those_columns_come_back(client):
 
     assert rosters.columns == ["game_id", "eh_id"]
     assert pool.queries[0]["fields"] == ["game_id", "eh_id"]
+
+
+def test_a_download_holds_the_game_date_as_a_date(client):
+    """The API sends game_date as text; the frame holds a date, and an empty one is still a date column."""
+    rows = [
+        {"game_id": 2023020001, "api_id": 1, "game_date": "2023-10-10"},
+        {"game_id": 2023020002, "api_id": 2, "game_date": None},
+    ]
+    cs, _ = client([_roster_page(rows), _roster_page([{"game_id": 2023020001, "api_id": 1, "game_date": None}])])
+
+    rosters = cs.download_rosters(disable_progress_bar=True)
+    empty = cs.download_rosters(disable_progress_bar=True)
+
+    assert rosters.schema["game_date"] == pl.Date
+    assert rosters["game_date"].to_list() == [dt.date(2023, 10, 10), None]
+    assert empty.schema["game_date"] == pl.Date
 
 
 def test_an_all_null_default_column_survives_the_sdk_model(client):

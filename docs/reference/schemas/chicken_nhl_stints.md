@@ -14,7 +14,7 @@ Returned by `Scraper.stints`, `prep_stints`. See [Output schemas](index.md) for 
 | 1 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20232024 for 2023-24 season |
 | 2 | `session` | `String` | no |  | Whether game is regular season, playoffs, or pre-season, e.g., R |
 | 3 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2023020001 |
-| 4 | `game_date` | `String` | no |  | Date of the game, e.g., 2023-10-10 |
+| 4 | `game_date` | `Date` | no |  | Date of the game, e.g., 2023-10-10 |
 | 5 | `period` | `Int64` | no |  | Period, e.g., 3 |
 | 6 | `stint_id` | `Int64` | no |  | Sequential stint number within the game and period, e.g., 42 |
 | 7 | `toi_seconds` | `Int64` | no | seconds | Time on-ice for the stint, in seconds, e.g., 37; 0 for a stint whose events share one second |

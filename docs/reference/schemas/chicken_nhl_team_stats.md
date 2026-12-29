@@ -14,7 +14,7 @@ Returned by `Scraper.team_stats`, `prep_team_stats`. See [Output schemas](index.
 | 1 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20232024 for 2023-24 season |
 | 2 | `session` | `String` | no |  | Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level |
 | 3 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2023020001 |
-| 4 | `game_date` | `String` | no |  | Date game was played, e.g., 2023-10-10 |
+| 4 | `game_date` | `Date` | no |  | Date game was played, e.g., 2023-10-10 |
 | 5 | `team` | `String` | no |  | Team, e.g., NSH |
 | 6 | `opp_team` | `String` | no |  | Opposing team, e.g., TBL |
 | 7 | `strength_state` | `String` | no |  | Strength state, e.g., 5v5 |

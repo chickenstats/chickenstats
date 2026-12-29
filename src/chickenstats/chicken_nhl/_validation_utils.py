@@ -300,6 +300,17 @@ def _coerce_if_valid(df: pl.DataFrame, schema: pa_pl.DataFrameSchema) -> pl.Data
     return None if coerced.select(has_gaps).item() else coerced
 
 
+def _parse_date_text(df: pl.DataFrame, schema: pa_pl.DataFrameSchema) -> pl.DataFrame:
+    """Parse the "YYYY-MM-DD" text of each column the schema holds as a date; polars won't cast text to a date."""
+    columns = schema.columns
+    text = [
+        name
+        for name, dtype in df.schema.items()
+        if dtype == pl.String and name in columns and columns[name].dtype.type == pl.Date  # type: ignore[union-attr]
+    ]
+    return df.with_columns(pl.col(text).str.to_date("%Y-%m-%d")) if text else df
+
+
 def coerce_to_schema(df: pl.DataFrame, schema: pa_pl.DataFrameSchema) -> pl.DataFrame:
     """Coerce a frame to a pandera schema, leaving any frame that looks wrong to pandera.
 
@@ -319,6 +330,7 @@ def coerce_to_schema(df: pl.DataFrame, schema: pa_pl.DataFrameSchema) -> pl.Data
     Raises:
         SchemaValidationError: If the frame fails the schema.
     """
+    df = _parse_date_text(df, schema)
     valid = _coerce_if_valid(df, schema)
     if valid is not None:
         return valid
@@ -345,6 +357,21 @@ def validate_dataframe(df: pl.DataFrame, schema: pa_pl.DataFrameSchema) -> pl.Da
         SchemaValidationError: If the frame fails the schema.
     """
     return coerce_to_schema(prepare_for_validation(df, schema), schema)
+
+
+def frame_from_rows(rows: typing.Sequence[dict], schema: typing.Mapping[str, typing.Any]) -> pl.DataFrame:
+    """Build a frame from row dicts, parsing the "YYYY-MM-DD" text of each date column.
+
+    The NHL sends dates as text, and polars won't build a date column from it directly.
+    """
+    dates = [name for name, dtype in schema.items() if dtype == pl.Date]
+    if not rows:
+        return pl.DataFrame(schema=dict(schema))
+    if not dates:
+        return pl.from_dicts(rows, schema=dict(schema))
+
+    as_text = {name: pl.String if name in dates else dtype for name, dtype in schema.items()}
+    return pl.from_dicts(rows, schema=as_text).with_columns(pl.col(dates).str.to_date("%Y-%m-%d"))
 
 
 def pydantic_to_native_polars(model: type[BaseModel], dtype_map: dict) -> dict[str, pl.DataType]:

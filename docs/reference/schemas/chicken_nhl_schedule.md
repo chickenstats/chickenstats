@@ -15,7 +15,7 @@ Returned by `Season.schedule`, `multi_season_schedule`. See [Output schemas](ind
 | 2 | `session` | `String` | yes |  | Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), null for any other game type, such as the All-Star Game, e.g., R |
 | 3 | `game_type` | `Int64` | no |  | NHL game type: 1 for pre-season, 2 for regular season, 3 for playoffs, 19 for a 4 Nations Face-Off game and 20 for its final, e.g., 2 |
 | 4 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2023020001 |
-| 5 | `game_date` | `String` | no |  | Date of the game in the venue's time zone, e.g., 2023-10-10 |
+| 5 | `game_date` | `Date` | no |  | Date of the game in the venue's time zone, e.g., 2023-10-10 |
 | 6 | `start_time` | `String` | no |  | Start time of the game in the venue's time zone, on a 24-hour clock, e.g., 17:30 |
 | 7 | `game_state` | `String` | no |  | State of the game as the NHL API gives it, such as FUT or OFF, e.g., OFF |
 | 8 | `home_team` | `String` | no |  | Three-letter code of the home team, e.g., TBL |

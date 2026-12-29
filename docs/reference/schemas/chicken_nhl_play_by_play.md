@@ -16,7 +16,7 @@ Returned by `Scraper.play_by_play`, `Game.play_by_play_df`. See [Output schemas]
 | 3 | `session` | `String` | no |  | Whether game is regular season, playoffs, or pre-season, e.g., R |
 | 4 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2019020684 |
 | 5 | `cs_version` | `String` | yes |  | Version of chickenstats that produced the row, e.g., 1.9.0 |
-| 6 | `game_date` | `String` | no |  | Date game was played, e.g., 2020-01-09 |
+| 6 | `game_date` | `Date` | no |  | Date game was played, e.g., 2020-01-09 |
 | 7 | `event_idx` | `Int64` | no |  | Index ID for event, e.g., 667 |
 | 8 | `period` | `Int64` | no |  | Period number of the event, e.g., 3 |
 | 9 | `period_seconds` | `Int64` | no | seconds | Time elapsed in the period, in seconds, e.g., 1178 |
