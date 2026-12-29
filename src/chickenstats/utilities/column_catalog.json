@@ -285,16 +285,16 @@
       {
         "name": "forwards_percent",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "share, 0 to 1",
-        "description": "Share of skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.6"
+        "description": "Share of skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.6"
       },
       {
         "name": "opp_forwards_percent",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "share, 0 to 1",
-        "description": "Share of opposing skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.667"
+        "description": "Share of opposing skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.667"
       },
       {
         "name": "shot_type",
@@ -754,9 +754,9 @@
       {
         "name": "home_forwards_percent",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "share, 0 to 1",
-        "description": "Share of home skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.667"
+        "description": "Share of home skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.667"
       },
       {
         "name": "home_defense",
@@ -838,9 +838,9 @@
       {
         "name": "away_forwards_percent",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "share, 0 to 1",
-        "description": "Share of away skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.6"
+        "description": "Share of away skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.6"
       },
       {
         "name": "away_defense",
@@ -10163,7 +10163,7 @@
         "dtype": "Float64",
         "nullable": true,
         "unit": "",
-        "description": "Points as a share of the points available, 0 when the NHL API gives none, e.g., 0.603659"
+        "description": "Points as a share of the points available, null when the NHL API gives none or the team has no games,\ne.g., 0.603659"
       },
       {
         "name": "wins",
@@ -10217,16 +10217,16 @@
       {
         "name": "win_pct",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "",
-        "description": "Wins divided by games played, 0 when the NHL API gives none, e.g., 0.573171"
+        "description": "Wins divided by games played, null when the NHL API gives none or the team has no games, e.g., 0.573171"
       },
       {
         "name": "regulation_win_pct",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "",
-        "description": "Regulation wins divided by games played, 0 when the NHL API gives none, e.g., 0.463415"
+        "description": "Regulation wins divided by games played, null when the NHL API gives none or the team has no games,\ne.g., 0.463415"
       },
       {
         "name": "streak_code",
@@ -10259,9 +10259,9 @@
       {
         "name": "goals_for_pct",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "",
-        "description": "Goals scored per game played, 0 when the NHL API gives none, e.g., 3.280488"
+        "description": "Goals scored per game played, null when the NHL API gives none or the team has no games, e.g., 3.280488"
       },
       {
         "name": "goal_differential",
@@ -10273,9 +10273,9 @@
       {
         "name": "goal_differential_pct",
         "dtype": "Float64",
-        "nullable": false,
+        "nullable": true,
         "unit": "",
-        "description": "Goal differential per game played, 0 when the NHL API gives none, e.g., 0.256098"
+        "description": "Goal differential per game played, null when the NHL API gives none or the team has no games,\ne.g., 0.256098"
       },
       {
         "name": "home_games_played",

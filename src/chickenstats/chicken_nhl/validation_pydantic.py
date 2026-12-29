@@ -373,8 +373,8 @@ class PBPEvent(BaseModel):
     player_3_type: str | None = None
     score_state: str
     score_diff: int
-    forwards_percent: float = 0
-    opp_forwards_percent: float = 0
+    forwards_percent: float | None = None
+    opp_forwards_percent: float | None = None
     shot_type: str | None = None
     highlight_clip_url: str | None = None
     event_length: int
@@ -440,7 +440,7 @@ class PBPEvent(BaseModel):
     home_forwards_eh_id: list | str | None = None
     home_forwards_api_id: list | str | None = None
     home_forwards_count: int | None = None
-    home_forwards_percent: float = 0
+    home_forwards_percent: float | None = None
     home_defense: list | str | None = None
     home_defense_eh_id: list | str | None = None
     home_defense_api_id: list | str | None = None
@@ -452,7 +452,7 @@ class PBPEvent(BaseModel):
     away_forwards_eh_id: list | str | None = None
     away_forwards_api_id: list | str | None = None
     away_forwards_count: int | None = None
-    away_forwards_percent: float = 0
+    away_forwards_percent: float | None = None
     away_defense: list | str | None = None
     away_defense_eh_id: list | str | None = None
     away_defense_api_id: list | str | None = None
@@ -783,15 +783,15 @@ class StandingsTeam(BaseModel):
     ot_losses: int | None = None
     shootout_losses: int | None = None
     ties: int | None = None
-    win_pct: float
-    regulation_win_pct: float
+    win_pct: float | None = None
+    regulation_win_pct: float | None = None
     streak_code: str | None
     streak_count: int
     goals_for: int
     goals_against: int
-    goals_for_pct: float
+    goals_for_pct: float | None = None
     goal_differential: int
-    goal_differential_pct: float
+    goal_differential_pct: float | None = None
     home_games_played: int
     home_points: int
     home_goals_for: int

@@ -104,14 +104,16 @@ _STANDINGS_FIELDS: dict[str, str] = {
 }
 
 # Fields that fall back to zero, rather than None, when the NHL API leaves them out.
-_STANDINGS_DEFAULTS: dict[str, int] = {
-    "goal_differential_pct": 0,
-    "goals_for_pct": 0,
-    "points_pct": 0,
-    "regulation_win_pct": 0,
-    "streak_count": 0,
-    "win_pct": 0,
-}
+_STANDINGS_DEFAULTS: dict[str, int] = {"streak_count": 0}
+
+# Shares of games or goals, null for a team with no games rather than the 0 the NHL can send
+_STANDINGS_RATIOS: tuple[str, ...] = (
+    "goal_differential_pct",
+    "goals_for_pct",
+    "points_pct",
+    "regulation_win_pct",
+    "win_pct",
+)
 
 
 def _session_codes(sessions: list[str] | str | None) -> set[int]:
@@ -518,6 +520,8 @@ class Season(Generic[FrameT]):
             team_data = {
                 field: team.get(key, _STANDINGS_DEFAULTS.get(field)) for field, key in _STANDINGS_FIELDS.items()
             }
+            if not team_data["games_played"]:
+                team_data.update(dict.fromkeys(_STANDINGS_RATIOS))
             team_data["team_name"] = team["teamName"]["default"]
             team_data["team"] = team["teamAbbrev"]["default"]
 

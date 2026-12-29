@@ -180,12 +180,12 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
         "Score differential from event team's perspective, the home team's for an event with no team, e.g., 2",
     ),
     "forwards_percent": (
-        "float",
-        "Share of skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.6",
+        "float | None",
+        "Share of skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.6",
     ),
     "opp_forwards_percent": (
-        "float",
-        "Share of opposing skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.667",
+        "float | None",
+        "Share of opposing skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.667",
     ),
     "shot_type": ("str | None", "Type of shot taken, if event is a shot, e.g., WRIST"),
     "highlight_clip_url": (
@@ -380,8 +380,8 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
         "Number of home skaters on-ice (i.e., excluding goalies) who play forward positions\n(i.e., F, C, L, R), e.g., 4",
     ),
     "home_forwards_percent": (
-        "float",
-        "Share of home skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.667",
+        "float | None",
+        "Share of home skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.667",
     ),
     "home_defense": ("list | str | None", "Name of home team's defense on-ice, e.g., DUNCAN KEITH, ERIK GUSTAFSSON"),
     "home_defense_eh_id": (
@@ -413,8 +413,8 @@ _PBP_FIELDS: dict[str, tuple[str, str]] = {
         "Number of away skaters on-ice (i.e., excluding goalies) who play forward positions\n(i.e., F, C, L, R), e.g., 3",
     ),
     "away_forwards_percent": (
-        "float",
-        "Share of away skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, e.g., 0.6",
+        "float | None",
+        "Share of away skaters on-ice (excluding goalies) that play forward positions (F, C, L, R),\nfrom 0 to 1, null with no skaters on-ice, e.g., 0.6",
     ),
     "away_defense": ("list | str | None", "Name of away team's defense on-ice, e.g., ROMAN JOSI, MATTIAS EKHOLM"),
     "away_defense_eh_id": (
@@ -2213,7 +2213,7 @@ _STANDINGS_FIELDS: dict[str, tuple[str, str]] = {
     "points": ("int | None", "Standings points, null when the NHL API gives none, e.g., 99"),
     "points_pct": (
         "float | None",
-        "Points as a share of the points available, 0 when the NHL API gives none, e.g., 0.603659",
+        "Points as a share of the points available, null when the NHL API gives none or the team has no games,\ne.g., 0.603659",
     ),
     "wins": ("int", "Wins, in regulation, overtime or the shootout, e.g., 47"),
     "regulation_wins": ("int", "Wins in regulation, e.g., 38"),
@@ -2222,10 +2222,13 @@ _STANDINGS_FIELDS: dict[str, tuple[str, str]] = {
     "ot_losses": ("int | None", "Losses in overtime or the shootout, null when the NHL API gives none, e.g., 5"),
     "shootout_losses": ("int | None", "Losses in the shootout, null when the NHL API gives none, e.g., 0"),
     "ties": ("int | None", "Ties, null when the NHL API gives none, e.g., 0"),
-    "win_pct": ("float", "Wins divided by games played, 0 when the NHL API gives none, e.g., 0.573171"),
+    "win_pct": (
+        "float | None",
+        "Wins divided by games played, null when the NHL API gives none or the team has no games, e.g., 0.573171",
+    ),
     "regulation_win_pct": (
-        "float",
-        "Regulation wins divided by games played, 0 when the NHL API gives none, e.g., 0.463415",
+        "float | None",
+        "Regulation wins divided by games played, null when the NHL API gives none or the team has no games,\ne.g., 0.463415",
     ),
     "streak_code": (
         "str | None",
@@ -2234,11 +2237,14 @@ _STANDINGS_FIELDS: dict[str, tuple[str, str]] = {
     "streak_count": ("int", "Games in the team's current streak, 0 when the NHL API gives none, e.g., 1"),
     "goals_for": ("int", "Goals scored, e.g., 269"),
     "goals_against": ("int", "Goals allowed, e.g., 248"),
-    "goals_for_pct": ("float", "Goals scored per game played, 0 when the NHL API gives none, e.g., 3.280488"),
+    "goals_for_pct": (
+        "float | None",
+        "Goals scored per game played, null when the NHL API gives none or the team has no games, e.g., 3.280488",
+    ),
     "goal_differential": ("int", "Goals scored minus goals allowed, e.g., 21"),
     "goal_differential_pct": (
-        "float",
-        "Goal differential per game played, 0 when the NHL API gives none, e.g., 0.256098",
+        "float | None",
+        "Goal differential per game played, null when the NHL API gives none or the team has no games,\ne.g., 0.256098",
     ),
     "home_games_played": ("int", "Games played at home, e.g., 41"),
     "home_points": ("int", "Standings points from home games, e.g., 48"),

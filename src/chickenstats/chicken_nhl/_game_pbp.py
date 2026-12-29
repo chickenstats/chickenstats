@@ -517,8 +517,10 @@ class _GamePBPMixin(_GameBase[FrameT]):
                 }
             )
 
-            event["home_forwards_percent"] = event["home_forwards_count"] / max(1, event["home_skaters"])
-            event["away_forwards_percent"] = event["away_forwards_count"] / max(1, event["away_skaters"])
+            # A share of no skaters is null, not 0
+            for side in ("home", "away"):
+                skaters = event[f"{side}_skaters"]
+                event[f"{side}_forwards_percent"] = event[f"{side}_forwards_count"] / skaters if skaters else None
 
             h_str = "E" if not event["home_goalie"] else event["home_skaters"]
             a_str = "E" if not event["away_goalie"] else event["away_skaters"]

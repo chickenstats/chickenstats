@@ -19,7 +19,7 @@ Returned by `Season.standings`. See [Output schemas](index.md) for what these co
 | 6 | `division` | `String` | yes |  | Division the team plays in, null when the NHL API gives none, e.g., Central |
 | 7 | `games_played` | `Int64` | no |  | Games played, e.g., 82 |
 | 8 | `points` | `Int64` | yes |  | Standings points, null when the NHL API gives none, e.g., 99 |
-| 9 | `points_pct` | `Float64` | yes |  | Points as a share of the points available, 0 when the NHL API gives none, e.g., 0.603659 |
+| 9 | `points_pct` | `Float64` | yes |  | Points as a share of the points available, null when the NHL API gives none or the team has no games, e.g., 0.603659 |
 | 10 | `wins` | `Int64` | no |  | Wins, in regulation, overtime or the shootout, e.g., 47 |
 | 11 | `regulation_wins` | `Int64` | no |  | Wins in regulation, e.g., 38 |
 | 12 | `shootout_wins` | `Int64` | yes |  | Wins in the shootout, null when the NHL API gives none, e.g., 3 |
@@ -27,15 +27,15 @@ Returned by `Season.standings`. See [Output schemas](index.md) for what these co
 | 14 | `ot_losses` | `Int64` | yes |  | Losses in overtime or the shootout, null when the NHL API gives none, e.g., 5 |
 | 15 | `shootout_losses` | `Int64` | yes |  | Losses in the shootout, null when the NHL API gives none, e.g., 0 |
 | 16 | `ties` | `Int64` | yes |  | Ties, null when the NHL API gives none, e.g., 0 |
-| 17 | `win_pct` | `Float64` | no |  | Wins divided by games played, 0 when the NHL API gives none, e.g., 0.573171 |
-| 18 | `regulation_win_pct` | `Float64` | no |  | Regulation wins divided by games played, 0 when the NHL API gives none, e.g., 0.463415 |
+| 17 | `win_pct` | `Float64` | yes |  | Wins divided by games played, null when the NHL API gives none or the team has no games, e.g., 0.573171 |
+| 18 | `regulation_win_pct` | `Float64` | yes |  | Regulation wins divided by games played, null when the NHL API gives none or the team has no games, e.g., 0.463415 |
 | 19 | `streak_code` | `String` | yes |  | Result of the team's current streak, W, L or OT, null when the NHL API gives none, e.g., L |
 | 20 | `streak_count` | `Int64` | no |  | Games in the team's current streak, 0 when the NHL API gives none, e.g., 1 |
 | 21 | `goals_for` | `Int64` | no |  | Goals scored, e.g., 269 |
 | 22 | `goals_against` | `Int64` | no |  | Goals allowed, e.g., 248 |
-| 23 | `goals_for_pct` | `Float64` | no |  | Goals scored per game played, 0 when the NHL API gives none, e.g., 3.280488 |
+| 23 | `goals_for_pct` | `Float64` | yes |  | Goals scored per game played, null when the NHL API gives none or the team has no games, e.g., 3.280488 |
 | 24 | `goal_differential` | `Int64` | no |  | Goals scored minus goals allowed, e.g., 21 |
-| 25 | `goal_differential_pct` | `Float64` | no |  | Goal differential per game played, 0 when the NHL API gives none, e.g., 0.256098 |
+| 25 | `goal_differential_pct` | `Float64` | yes |  | Goal differential per game played, null when the NHL API gives none or the team has no games, e.g., 0.256098 |
 | 26 | `home_games_played` | `Int64` | no |  | Games played at home, e.g., 41 |
 | 27 | `home_points` | `Int64` | no |  | Standings points from home games, e.g., 48 |
 | 28 | `home_goals_for` | `Int64` | no |  | Goals scored in home games, e.g., 135 |
