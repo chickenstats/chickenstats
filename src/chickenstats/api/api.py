@@ -85,24 +85,41 @@ def _page_rows(response) -> tuple[Any, pl.DataFrame]:
     return page, frame
 
 
-def _tier_cap(error: BadRequestException) -> int | None:
-    """Return the page size the server allows, from the 400 it sends for a limit above the caller's tier."""
+def _error_body(error: ApiException) -> dict:
+    """Return the JSON object an error's body holds, or an empty dict when the body is anything else."""
     try:
-        detail = json.loads(error.body or "")["detail"]
-    except (TypeError, ValueError, KeyError):
+        body = json.loads(error.body or "")
+    except (TypeError, ValueError):
+        return {}
+
+    return body if isinstance(body, dict) else {}
+
+
+def _error_code(error: ApiException) -> str | None:
+    """Return the error's code, or None from a server before chickenstats-api 0.3.7, which sends none."""
+    code = _error_body(error).get("code")
+    return code if isinstance(code, str) else None
+
+
+def _tier_cap(error: BadRequestException) -> int | None:
+    """Return the page size the server allows, from the 400 it sends for a limit above the caller's tier.
+
+    The code says the limit is too high, and only the message names the maximum, so the number is read from it.
+    """
+    if _error_code(error) not in (None, "limit_exceeded"):
         return None
 
-    match = re.search(r"exceeds the maximum of (\d+) rows", str(detail))
+    match = re.search(r"exceeds the maximum of (\d+) rows", str(_error_body(error).get("detail", "")))
     return int(match.group(1)) if match else None
 
 
 def _unbounded(error: UnprocessableEntityException) -> bool:
     """Return True for the 422 the server sends an unrestricted tier whose read names no season, game or player."""
-    try:
-        detail = json.loads(error.body or "")["detail"]
-    except (TypeError, ValueError, KeyError):
-        return False
+    code = _error_code(error)
+    if code is not None:
+        return code == "query_too_broad"
 
+    detail = _error_body(error).get("detail")
     return isinstance(detail, str) and detail.startswith("Name at least one season")
 
 
@@ -112,7 +129,25 @@ class APIError(ChickenstatsError, ApiException):
     Each one is also the chickenstats_api error it replaces, such as UnauthorizedException or
     NotFoundException, so `except` clauses written for those still catch it. The status,
     reason, body and headers are kept.
+
+    Attributes:
+        code (str | None):
+            The API's name for the error, such as "quota_exceeded" or "tier_season_not_allowed".
+            None from a server before chickenstats-api 0.3.7
+        request_id (str | None):
+            The ID the API gave the request, to quote when reporting the error
     """
+
+    @property
+    def code(self) -> str | None:
+        """The API's name for the error, or None from a server that sends none."""
+        return _error_code(self)
+
+    @property
+    def request_id(self) -> str | None:
+        """The ID the API gave the request, from the error body or else the X-Request-ID header."""
+        request_id = _error_body(self).get("request_id") or (self.headers or {}).get("X-Request-ID")
+        return request_id if isinstance(request_id, str) else None
 
 
 @functools.cache

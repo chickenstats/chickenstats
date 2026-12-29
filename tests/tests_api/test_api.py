@@ -24,6 +24,7 @@ from chickenstats_api.models import GamePublic
 from chickenstats_api.exceptions import (
     ApiException,
     BadRequestException,
+    ForbiddenException,
     ServiceException,
     UnauthorizedException,
     UnprocessableEntityException,
@@ -1193,6 +1194,76 @@ def test_an_api_error_passes_through_a_second_wrapper():
         download()
 
     assert raised.value is error
+
+
+# -----------------------------------------------------------------------------
+# Error codes, from chickenstats-api 0.3.7 on
+# -----------------------------------------------------------------------------
+
+
+def _coded(exception, status, code, detail="", request_id="4f2a"):
+    body = json.dumps({"code": code, "detail": detail, "request_id": request_id})
+    return exception(status=status, reason="refused", body=body)
+
+
+def test_limit_exceeded_reads_the_cap_from_its_message():
+    detail = "limit=50000 exceeds the maximum of 1000 rows per request for the 'free' tier."
+
+    assert _tier_cap(_coded(BadRequestException, 400, "limit_exceeded", detail)) == 1000
+
+
+def test_another_coded_400_is_not_a_tier_cap_even_if_its_message_reads_like_one():
+    detail = "limit=50000 exceeds the maximum of 1000 rows per request for the 'free' tier."
+
+    assert _tier_cap(_coded(BadRequestException, 400, "invalid_cursor", detail)) is None
+
+
+def test_query_too_broad_is_an_unbounded_read_whatever_its_message():
+    assert _unbounded(_coded(UnprocessableEntityException, 422, "query_too_broad", "Reworded.")) is True
+
+
+def test_another_coded_422_is_not_an_unbounded_read_even_if_its_message_reads_like_one():
+    detail = "Name at least one season, game_id or player."
+
+    assert _unbounded(_coded(UnprocessableEntityException, 422, "unknown_fields", detail)) is False
+
+
+def test_a_server_without_codes_still_has_its_messages_read():
+    """A server before chickenstats-api 0.3.7 sends only detail."""
+    cap = BadRequestException(
+        status=400, reason="Bad Request", body=json.dumps({"detail": "exceeds the maximum of 7 rows"})
+    )
+    broad = UnprocessableEntityException(
+        status=422, reason="Unprocessable", body=json.dumps({"detail": "Name at least one season, game_id or player."})
+    )
+
+    assert _tier_cap(cap) == 7
+    assert _unbounded(broad) is True
+
+
+def test_an_api_error_carries_the_code_and_request_id():
+    @_api_errors
+    def download():
+        raise _coded(ForbiddenException, 403, "tier_season_not_allowed", request_id="9c1e")
+
+    with pytest.raises(APIError) as raised:
+        download()
+
+    assert (raised.value.code, raised.value.request_id) == ("tier_season_not_allowed", "9c1e")
+
+
+@pytest.mark.parametrize("body", [None, "<html>Bad Gateway</html>", '{"detail": "no code"}', "[1, 2]"])
+def test_an_api_error_without_a_code_has_none(body):
+    error = APIError(status=403, reason="Forbidden", body=body)
+
+    assert (error.code, error.request_id) == (None, None)
+
+
+def test_the_request_id_falls_back_to_the_response_header():
+    error = APIError(status=502, reason="Bad Gateway", body="<html>Bad Gateway</html>")
+    error.headers = {"X-Request-ID": "77ab"}
+
+    assert error.request_id == "77ab"
 
 
 def test_another_download_s_default_columns_are_dropped_when_null(cs):
