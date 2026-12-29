@@ -12,7 +12,7 @@ Returned by `Scraper.api_rosters`, `Game.api_rosters_df`. See [Output schemas](i
 | # | Column | Dtype | Nullable | Unit | Description |
 |--:|--------|-------|----------|------|-------------|
 | 1 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20192020 for 2019-20 season |
-| 2 | `session` | `String` | no |  | Whether game is regular season, playoffs, or pre-season, e.g., R |
+| 2 | `session` | `String` | no |  | Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R |
 | 3 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2019020684 |
 | 4 | `cs_version` | `String` | yes |  | Version of chickenstats that produced the row, e.g., 1.9.0 |
 | 5 | `team` | `String` | no |  | Team name, e.g., NSH |

@@ -83,7 +83,10 @@ def _build_returns(fields: dict[str, tuple[str, str]]) -> str:
 
 _GAME_ID_FIELDS: dict[str, tuple[str, str]] = {
     "season": ("int", "Season as 8-digit number, e.g., 20192020 for 2019-20 season"),
-    "session": ("str", "Whether game is regular season, playoffs, or pre-season, e.g., R"),
+    "session": (
+        "str",
+        "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R",
+    ),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2019020684"),
     "cs_version": ("str | None", "Version of chickenstats that produced the row, e.g., 1.9.0"),
 }
@@ -119,7 +122,10 @@ def _player_slots(prefix: str, count: int = 7) -> dict[str, tuple[str, str]]:
 _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "id": ("int", "The play ID for a given play, combining the game ID and the event_idx, e.g., 20190206840667"),
     "season": ("int", "Season as 8-digit number, e.g., 20192020 for 2019-20 season"),
-    "session": ("str", "Whether game is regular season, playoffs, or pre-season, e.g., R"),
+    "session": (
+        "str",
+        "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R",
+    ),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2019020684"),
     "cs_version": ("str | None", "Version of chickenstats that produced the row, e.g., 1.9.0"),
     "game_date": ("date", "Date game was played, e.g., 2020-01-09"),
@@ -1273,7 +1279,11 @@ _STINTS_PARAMS: dict[str, tuple[str, str]] = {
 
 _STATS_PLAYER_CONTEXT_FIELDS: dict[str, tuple[str, str]] = {
     "season": ("int", "Season as 8-digit number, e.g., 20232024 for 2023-24 season"),
-    "session": ("str", "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"),
+    "session": (
+        "str",
+        "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\n"
+        "not at season level",
+    ),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2023020001"),
     "game_date": ("date", "Date game was played, e.g., 2023-10-10"),
     "player": ("str", "Player's name, e.g., FILIP FORSBERG"),
@@ -1313,7 +1323,11 @@ _STATS_PLAYER_CONTEXT_FIELDS: dict[str, tuple[str, str]] = {
 
 _LINES_CONTEXT_FIELDS: dict[str, tuple[str, str]] = {
     "season": ("int", "Season as 8-digit number, e.g., 20232024 for 2023-24 season"),
-    "session": ("str", "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"),
+    "session": (
+        "str",
+        "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\n"
+        "not at season level",
+    ),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2023020001"),
     "game_date": ("date", "Date game was played, e.g., 2023-10-10"),
     "team": ("str", "Team, e.g., NSH"),
@@ -1349,7 +1363,11 @@ _LINES_CONTEXT_FIELDS: dict[str, tuple[str, str]] = {
 
 _TEAM_STATS_CONTEXT_FIELDS: dict[str, tuple[str, str]] = {
     "season": ("int", "Season as 8-digit number, e.g., 20232024 for 2023-24 season"),
-    "session": ("str", "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"),
+    "session": (
+        "str",
+        "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\n"
+        "not at season level",
+    ),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2023020001"),
     "game_date": ("date", "Date game was played, e.g., 2023-10-10"),
     "team": ("str", "Team, e.g., NSH"),
@@ -1428,7 +1446,10 @@ _GAMES_PLAYED_FIELD: dict[str, tuple[str, str]] = {
 
 _STINTS_CONTEXT_FIELDS: dict[str, tuple[str, str]] = {
     "season": ("int", "Season as 8-digit number, e.g., 20232024 for 2023-24 season"),
-    "session": ("str", "Whether game is regular season, playoffs, or pre-season, e.g., R"),
+    "session": (
+        "str",
+        "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R",
+    ),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2023020001"),
     "game_date": ("date", "Date of the game, e.g., 2023-10-10"),
     "period": ("int", "Period, e.g., 3"),

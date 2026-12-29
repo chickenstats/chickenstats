@@ -42,7 +42,7 @@ _SHARED_DUMMIES += ["pen0", "pen2", "pen4", "pen5", "pen10"]
 _PBP_FIELDS: dict[str, tuple[str, str]] = {
     "id": ("int", "Play ID, the game ID followed by event_index padded to four digits, e.g., 20230200010149"),
     "season": ("int", "Season as 8-digit number, e.g., 20232024"),
-    "session": ("str", "Whether game is regular season or playoffs, e.g., R"),
+    "session": ("str", "Whether game is regular season (R) or playoffs (P), e.g., R"),
     "game_id": ("int", "Unique game ID assigned by the NHL, e.g., 2023020001"),
     "game_date": ("date", "Date game was played, e.g., 2023-10-10"),
     "event_index": ("int", "Index of the event in the game, as the export gives it, e.g., 149"),

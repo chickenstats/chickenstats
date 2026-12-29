@@ -13,7 +13,7 @@ Returned by `Scraper.play_by_play`, `Game.play_by_play_df`. See [Output schemas]
 |--:|--------|-------|----------|------|-------------|
 | 1 | `id` | `Int64` | no |  | The play ID for a given play, combining the game ID and the event_idx, e.g., 20190206840667 |
 | 2 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20192020 for 2019-20 season |
-| 3 | `session` | `String` | no |  | Whether game is regular season, playoffs, or pre-season, e.g., R |
+| 3 | `session` | `String` | no |  | Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R |
 | 4 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2019020684 |
 | 5 | `cs_version` | `String` | yes |  | Version of chickenstats that produced the row, e.g., 1.9.0 |
 | 6 | `game_date` | `Date` | no |  | Date game was played, e.g., 2020-01-09 |

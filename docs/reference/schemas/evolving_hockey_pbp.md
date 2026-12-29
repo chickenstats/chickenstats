@@ -13,7 +13,7 @@ Returned by `evolving_hockey.prep_pbp`. See [Output schemas](index.md) for what 
 |--:|--------|-------|----------|------|-------------|
 | 1 | `id` | `Int64` | no |  | Play ID, the game ID followed by event_index padded to four digits, e.g., 20230200010149 |
 | 2 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20232024 |
-| 3 | `session` | `String` | no |  | Whether game is regular season or playoffs, e.g., R |
+| 3 | `session` | `String` | no |  | Whether game is regular season (R) or playoffs (P), e.g., R |
 | 4 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2023020001 |
 | 5 | `game_date` | `Date` | no |  | Date game was played, e.g., 2023-10-10 |
 | 6 | `event_index` | `Int64` | no |  | Index of the event in the game, as the export gives it, e.g., 149 |

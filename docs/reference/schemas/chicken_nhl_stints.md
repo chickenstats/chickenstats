@@ -12,7 +12,7 @@ Returned by `Scraper.stints`, `prep_stints`. See [Output schemas](index.md) for 
 | # | Column | Dtype | Nullable | Unit | Description |
 |--:|--------|-------|----------|------|-------------|
 | 1 | `season` | `Int64` | no |  | Season as 8-digit number, e.g., 20232024 for 2023-24 season |
-| 2 | `session` | `String` | no |  | Whether game is regular season, playoffs, or pre-season, e.g., R |
+| 2 | `session` | `String` | no |  | Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R |
 | 3 | `game_id` | `Int64` | no |  | Unique game ID assigned by the NHL, e.g., 2023020001 |
 | 4 | `game_date` | `Date` | no |  | Date of the game, e.g., 2023-10-10 |
 | 5 | `period` | `Int64` | no |  | Period, e.g., 3 |

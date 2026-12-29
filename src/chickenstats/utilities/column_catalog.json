@@ -21,7 +21,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -2309,7 +2309,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -2661,7 +2661,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -2768,7 +2768,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -2980,7 +2980,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -3094,7 +3094,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -3222,7 +3222,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -3406,7 +3406,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -3800,7 +3800,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -5790,7 +5790,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -6366,7 +6366,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -7138,7 +7138,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -8456,7 +8456,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -9648,7 +9648,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season, playoffs, or pre-season, e.g., R"
+        "description": "Whether game is regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R"
       },
       {
         "name": "game_id",
@@ -11395,7 +11395,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether game is regular season or playoffs, e.g., R"
+        "description": "Whether game is regular season (R) or playoffs (P), e.g., R"
       },
       {
         "name": "game_id",
@@ -12482,7 +12482,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -14423,7 +14423,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -14950,7 +14950,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -15673,7 +15673,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
@@ -16949,7 +16949,7 @@
         "dtype": "String",
         "nullable": false,
         "unit": "",
-        "description": "Whether games are regular season, playoffs, or pre-season, e.g., R; not at season level"
+        "description": "Whether games are regular season (R), playoffs (P), pre-season (PR) or 4 Nations Face-Off (FO), e.g., R;\nnot at season level"
       },
       {
         "name": "game_id",
