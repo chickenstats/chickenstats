@@ -60,15 +60,15 @@ plotting = [
   "networkx>=3.4.2",
   "pandas>=2.2.2,<4",
   "plotly>=6.0.0",
-  "pyarrow>=22.0.0,<27",
+  "pyarrow>=22.0.0,<28",
   "seaborn>=0.13.2",
 ]
 pandas = [
     "pandas>=2.2.2,<4",
-    "pyarrow>=22.0.0,<27",
+    "pyarrow>=22.0.0,<28",
 ]
 pyarrow = [
-    "pyarrow>=22.0.0,<27",
+    "pyarrow>=22.0.0,<28",
 ]
 rapm = [
     "scipy>=1.14",
@@ -115,7 +115,7 @@ tests = [
     "matplotlib>=3.9.2",
     "pandas>=2.2.2,<4",
     "pillow>=10.3.0,<14",
-    "pyarrow>=22.0.0,<27",
+    "pyarrow>=22.0.0,<28",
     "scipy>=1.14",
 ]
 
