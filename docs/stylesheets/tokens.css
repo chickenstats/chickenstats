@@ -30,10 +30,10 @@
   --cs-space-7: 3rem;
   --cs-space-8: 4rem;
   --cs-space-9: 6rem;
-  /* Pills for buttons and badges, 8px for fields and code, 12px for cards. */
-  --cs-radius-button: 1.5rem;
-  --cs-radius-field: 0.5rem;
-  --cs-radius-card: 0.75rem;
+  /* 6px for buttons, badges and fields, 8px for cards. */
+  --cs-radius-button: 0.375rem;
+  --cs-radius-field: 0.375rem;
+  --cs-radius-card: 0.5rem;
 }
 
 @media (min-width: 640px) {
