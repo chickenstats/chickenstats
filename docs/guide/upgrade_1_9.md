@@ -421,6 +421,10 @@ Each entry links to the commit that made the change. Entries from 1.9.1 or later
 
     play_by_play event_team and opp_team are null for events of neither team, and xg_fields.is_home is nullable. Code that read the home team from these events must use home_team instead. Saves made before this release still have the home team on these events.
 
+- **Hold game_date as a date in every output frame** ([`f70103dd`](https://github.com/chickenstats/chickenstats/commit/f70103dd)), 1.9.8
+
+    game_date is pl.Date instead of pl.String in play_by_play, stats, ind_stats, oi_stats, lines, team_stats, stints and schedule, in the evolving_hockey pbp and stats frames, and in every download_* frame; compare it with datetime.date, not text. The pandas backend gives datetime64. Saves from earlier versions raise SaveFormatError.
+
 ## Saving and the cache
 
 - **Scrape each game once, however its ID is written** ([`ec9ea733`](https://github.com/chickenstats/chickenstats/commit/ec9ea733))
@@ -508,6 +512,10 @@ Each entry links to the commit that made the change. Entries from 1.9.1 or later
 - **Raise only ChickenstatsError subclasses from public calls** ([`159cc9ae`](https://github.com/chickenstats/chickenstats/commit/159cc9ae)), 1.9.3
 
     NetworkError, SchemaValidationError and InvalidInputError replace requests.HTTPError, pandera.errors.SchemaError and ValueError, and subclass them, so existing except clauses still catch them. A game that fails on an error status now has a Scraper.failure_reasons entry starting with "NetworkError:" instead of "HTTPError:".
+
+- **Make a ratio with nothing to divide by null, not 0** ([`92be450a`](https://github.com/chickenstats/chickenstats/commit/92be450a)), 1.9.8
+
+    The four forwards_percent columns are null instead of 0 when a side has no skaters on the ice, and the five standings ratios are null instead of 0 when the NHL API gives none or games_played is 0.
 
 ## Network and utilities
 
@@ -648,6 +656,10 @@ Each entry links to the commit that made the change. Entries from 1.9.1 or later
 - **Drop player_name from the roster and shift downloads** ([`4a0ab269`](https://github.com/chickenstats/chickenstats/commit/4a0ab269)), 1.9.8
 
     download_rosters and download_shifts no longer return player_name; read the name from player. download_rosters no longer returns rookie and download_players no longer returns nationality, since the API stopped sending both.
+
+- **Stop retrying a download whose monthly quota is spent** ([`283dd7b6`](https://github.com/chickenstats/chickenstats/commit/283dd7b6)), 1.9.8
+
+    A download refused for a spent monthly quota raises APIError with status 429 and code quota_exceeded, instead of APIDownloadError after three retries.
 
 ## evolving_hockey
 
